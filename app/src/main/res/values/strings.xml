@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">নোয়াখালী স্বাস্থ্যসেবা</string>
+    <string name="admin_activity_label">অ্যাডমিন প্যানেল</string>
+    <string name="district_label">নোয়াখালী</string>
+    <string name="call_chooser_title">কল করুন</string>
+</resources>
+

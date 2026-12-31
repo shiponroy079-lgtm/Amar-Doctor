@@ -1,0 +1,6 @@
+{
+  "name": "নোয়াখালী স্বাস্থ্যসেবা",
+  "description": "নোয়াখালী জেলার ডক্টর গাইড, রোগ পরিচিতি, সিরিয়াল বুকিং ও আলাদা পাসওয়ার্ড সুরক্ষিত অ্যাডমিন প্যানেল।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
