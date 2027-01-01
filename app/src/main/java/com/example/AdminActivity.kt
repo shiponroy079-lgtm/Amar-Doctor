@@ -14,12 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -48,13 +44,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.admin.AdminBannersTab
 import com.example.ui.admin.AdminBookingsTab
 import com.example.ui.admin.AdminDashboardTab
+import com.example.ui.admin.AdminDiseasesTab
 import com.example.ui.admin.AdminDoctorsTab
 import com.example.ui.admin.AdminHospitalsTab
 import com.example.ui.admin.AdminLoginScreen
 import com.example.ui.admin.AdminPatientsTab
 import com.example.ui.admin.AdminSettingsTab
+import com.example.ui.admin.AdminSpecialtiesTab
 import com.example.ui.admin.AdminTab
 import com.example.ui.admin.AdminViewModel
+import com.example.ui.components.AppLogoBadge
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.NoakhaliHealthTheme
@@ -73,10 +72,7 @@ class AdminActivity : ComponentActivity() {
         setContent {
             NoakhaliHealthTheme {
                 val vm: AdminViewModel = viewModel(factory = AdminViewModel.Factory(app.repository))
-                AdminRoot(
-                    viewModel = vm,
-                    onExitToUserApp = { finish() },
-                )
+                AdminRoot(viewModel = vm, onExitToUserApp = { finish() })
             }
         }
     }
@@ -104,6 +100,8 @@ private fun AdminRoot(
     val doctors by viewModel.doctors.collectAsStateWithLifecycle()
     val hospitals by viewModel.hospitals.collectAsStateWithLifecycle()
     val banners by viewModel.banners.collectAsStateWithLifecycle()
+    val specialties by viewModel.specialties.collectAsStateWithLifecycle()
+    val diseases by viewModel.diseases.collectAsStateWithLifecycle()
     val patients by viewModel.patients.collectAsStateWithLifecycle()
     val bookings by viewModel.bookings.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -140,20 +138,13 @@ private fun AdminRoot(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AdminPanelSettings,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                )
-                            }
+                            AppLogoBadge(
+                                logoUrl = settings.appLogoUrl,
+                                appName = settings.appName,
+                                size = 40.dp,
+                            )
                             Column {
                                 Text(
                                     text = "অ্যাডমিন প্যানেল",
@@ -162,7 +153,7 @@ private fun AdminRoot(
                                     color = Color.White,
                                 )
                                 Text(
-                                    text = "নোয়াখালী স্বাস্থ্যসেবা",
+                                    text = settings.appName,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.85f),
                                 )
@@ -173,11 +164,7 @@ private fun AdminRoot(
                             onClick = { viewModel.logout() },
                             modifier = Modifier.testTag("admin_logout_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                contentDescription = "লগআউট",
-                                tint = Color.White,
-                            )
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "লগআউট", tint = Color.White)
                         }
                     }
                 }
@@ -217,11 +204,7 @@ private fun AdminRoot(
             }
         },
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (currentTab) {
                 AdminTab.DASHBOARD -> AdminDashboardTab(
                     doctors = doctors,
@@ -238,26 +221,44 @@ private fun AdminRoot(
                 AdminTab.DOCTORS -> AdminDoctorsTab(
                     doctors = doctors,
                     hospitals = hospitals,
+                    specialties = specialties,
                     onSaveDoctor = { viewModel.saveDoctor(it) },
+                    onToggleDoctor = { viewModel.toggleDoctor(it) },
                     onDeleteDoctor = { viewModel.deleteDoctor(it) },
+                )
+                AdminTab.SPECIALTIES -> AdminSpecialtiesTab(
+                    specialties = specialties,
+                    onSaveSpecialty = { viewModel.saveSpecialty(it) },
+                    onToggleSpecialty = { viewModel.toggleSpecialty(it) },
+                    onDeleteSpecialty = { viewModel.deleteSpecialty(it) },
                 )
                 AdminTab.HOSPITALS -> AdminHospitalsTab(
                     hospitals = hospitals,
-                    onAddHospital = { n, a, p -> viewModel.addHospital(n, a, p) },
+                    onSaveHospital = { viewModel.saveHospital(it) },
+                    onToggleHospital = { viewModel.toggleHospital(it) },
                     onDeleteHospital = { viewModel.deleteHospital(it) },
                 )
                 AdminTab.BANNERS -> AdminBannersTab(
                     banners = banners,
-                    onAddBanner = { img, t, l -> viewModel.addBanner(img, t, l) },
+                    onSaveBanner = { viewModel.saveBanner(it) },
+                    onToggleBanner = { viewModel.toggleBanner(it) },
                     onDeleteBanner = { viewModel.deleteBanner(it) },
+                )
+                AdminTab.DISEASES -> AdminDiseasesTab(
+                    diseases = diseases,
+                    specialties = specialties,
+                    onSaveDisease = { viewModel.saveDisease(it) },
+                    onToggleDisease = { viewModel.toggleDisease(it) },
+                    onDeleteDisease = { viewModel.deleteDisease(it) },
                 )
                 AdminTab.PATIENTS -> AdminPatientsTab(
                     patients = patients,
                     bookings = bookings,
+                    onToggleBlock = { viewModel.togglePatientBlock(it) },
                 )
                 AdminTab.SETTINGS -> AdminSettingsTab(
                     settings = settings,
-                    onUpdateSettings = { comm, bk, ng, rk -> viewModel.updateSettings(comm, bk, ng, rk) },
+                    onUpdateSettings = { viewModel.updateSettings(it) },
                     onChangePassword = { cur, nw, cb -> viewModel.changeAdminPassword(cur, nw, cb) },
                 )
             }

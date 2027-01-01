@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apartment
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.ConfirmationNumber
@@ -60,12 +61,14 @@ import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintBorder
 import com.example.ui.theme.MintContainer
+import com.example.ui.theme.StatusCancelledBg
 import com.example.ui.theme.StatusCancelledFg
 
 @Composable
 fun MySerialsScreen(
     activePatient: PatientEntity?,
     bookings: List<BookingEntity>,
+    allowCancel: Boolean,
     onCancelBooking: (Int) -> Unit,
     onGoToDoctors: () -> Unit,
     onOpenRegistration: () -> Unit,
@@ -144,6 +147,31 @@ fun MySerialsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (activePatient?.isBlocked == true) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = StatusCancelledBg,
+                        border = BorderStroke(1.dp, StatusCancelledFg.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Block, contentDescription = null, tint = StatusCancelledFg)
+                            Text(
+                                text = "আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক সাময়িকভাবে ব্লক করা হয়েছে। নতুন সিরিয়াল নেওয়া যাবে না।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StatusCancelledFg,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+
             when {
                 activePatient == null -> {
                     item {
@@ -187,6 +215,7 @@ fun MySerialsScreen(
                     items(filtered, key = { it.id }) { booking ->
                         BookingCard(
                             booking = booking,
+                            allowCancel = allowCancel,
                             onCancelClick = { bookingToCancel = booking },
                         )
                     }
@@ -226,8 +255,12 @@ fun MySerialsScreen(
 @Composable
 private fun BookingCard(
     booking: BookingEntity,
+    allowCancel: Boolean,
     onCancelClick: () -> Unit,
 ) {
+    val canCancel = allowCancel &&
+        (booking.status == BookingStatus.PENDING || booking.status == BookingStatus.CONFIRMED)
+
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -246,21 +279,13 @@ private fun BookingCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MintContainer,
-                ) {
+                Surface(shape = RoundedCornerShape(10.dp), color = MintContainer) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ConfirmationNumber,
-                            contentDescription = null,
-                            tint = EmeraldDark,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Icon(Icons.Rounded.ConfirmationNumber, contentDescription = null, tint = EmeraldDark, modifier = Modifier.size(16.dp))
                         Text(
                             text = booking.serialNumber,
                             style = MaterialTheme.typography.titleSmall,
@@ -291,44 +316,21 @@ private fun BookingCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Apartment,
-                        contentDescription = null,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = booking.hospitalName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Icon(Icons.Rounded.Apartment, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                    Text(booking.hospitalName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CalendarMonth,
-                        contentDescription = null,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "তারিখ: ${FormatUtils.formatDateBn(booking.date)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                    Text("তারিখ: ${FormatUtils.formatDateBn(booking.date)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Payment,
-                        contentDescription = null,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Rounded.Payment, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
                     Text(
                         text = "${booking.paymentMethod} • ${FormatUtils.formatTaka(booking.fee)}" +
                             if (booking.transactionId.isNotBlank()) " • TrxID: ${booking.transactionId}" else "",
@@ -345,15 +347,11 @@ private fun BookingCard(
                         .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
                         .padding(10.dp),
                 ) {
-                    Text(
-                        text = "সমস্যা: ${booking.problemDescription}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Text("সমস্যা: ${booking.problemDescription}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
 
-            if (booking.status == BookingStatus.PENDING) {
+            if (canCancel) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -367,12 +365,7 @@ private fun BookingCard(
                             .height(48.dp)
                             .testTag("cancel_booking_${booking.id}"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Cancel,
-                            contentDescription = null,
-                            tint = StatusCancelledFg,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Icon(Icons.Rounded.Cancel, contentDescription = null, tint = StatusCancelledFg, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("সিরিয়াল বাতিল", color = StatusCancelledFg)
                     }

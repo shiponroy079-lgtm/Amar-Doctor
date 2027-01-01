@@ -31,7 +31,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
@@ -66,10 +65,14 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.BannerEntity
+import com.example.data.DiseaseEntity
 import com.example.data.DoctorEntity
 import com.example.data.FormatUtils
 import com.example.data.HealthcareCatalog
 import com.example.data.HospitalEntity
+import com.example.data.SettingsEntity
+import com.example.data.SpecialtyEntity
+import com.example.ui.components.AppLogoBadge
 import com.example.ui.components.MetricCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.AccentBlue
@@ -84,9 +87,12 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
+    settings: SettingsEntity,
     doctors: List<DoctorEntity>,
     hospitals: List<HospitalEntity>,
     banners: List<BannerEntity>,
+    specialties: List<SpecialtyEntity>,
+    diseases: List<DiseaseEntity>,
     onSearchSubmit: (String) -> Unit,
     onSpecialtyClick: (String) -> Unit,
     onSeeAllDiseases: () -> Unit,
@@ -101,15 +107,13 @@ fun HomeScreen(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Emerald Header + Search Box
+        // Dynamic Emerald Header + App Name + Logo + Search Box
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        Brush.verticalGradient(
-                            colors = listOf(EmeraldDeep, EmeraldPrimary),
-                        ),
+                        Brush.verticalGradient(colors = listOf(EmeraldDeep, EmeraldPrimary)),
                         shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),
                     )
                     .statusBarsPadding()
@@ -122,10 +126,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
+                            if (settings.locationBadge.isNotBlank()) {
                                 Surface(
                                     shape = RoundedCornerShape(50),
                                     color = Color.White.copy(alpha = 0.18f),
@@ -142,40 +143,34 @@ fun HomeScreen(
                                             modifier = Modifier.size(13.dp),
                                         )
                                         Text(
-                                            text = "নোয়াখালী জেলা",
+                                            text = settings.locationBadge,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White,
                                         )
                                     }
                                 }
+                                Spacer(Modifier.height(6.dp))
                             }
-                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "নোয়াখালী স্বাস্থ্যসেবা",
+                                text = settings.appName,
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
                             )
-                            Text(
-                                text = "সহজে বিশেষজ্ঞ ডাক্তার খুঁজুন ও সিরিয়াল নিন",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f),
-                            )
+                            if (settings.homeSubtitle.isNotBlank()) {
+                                Text(
+                                    text = settings.homeSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                )
+                            }
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color.White.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MedicalServices,
-                                contentDescription = "স্বাস্থ্যসেবা",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
+                        Spacer(Modifier.width(10.dp))
+                        AppLogoBadge(
+                            logoUrl = settings.appLogoUrl,
+                            appName = settings.appName,
+                            size = 50.dp,
+                        )
                     }
 
                     OutlinedTextField(
@@ -183,7 +178,7 @@ fun HomeScreen(
                         onValueChange = { searchText = it },
                         placeholder = {
                             Text(
-                                text = "ডাক্তার, বিভাগ বা হাসপাতাল খুঁজুন...",
+                                text = settings.searchPlaceholder,
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -239,7 +234,7 @@ fun HomeScreen(
             }
         }
 
-        // Banner Slider
+        // Dynamic Active Banner Slider
         if (banners.isNotEmpty()) {
             item {
                 val pagerState = rememberPagerState(pageCount = { banners.size })
@@ -295,10 +290,7 @@ fun HomeScreen(
                                         .fillMaxSize()
                                         .background(
                                             Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.Transparent,
-                                                    EmeraldDeep.copy(alpha = 0.85f),
-                                                ),
+                                                colors = listOf(Color.Transparent, EmeraldDeep.copy(alpha = 0.85f)),
                                             ),
                                         ),
                                 )
@@ -307,18 +299,20 @@ fun HomeScreen(
                                         .align(Alignment.BottomStart)
                                         .padding(16.dp),
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = EmeraldPrimary,
-                                    ) {
-                                        Text(
-                                            text = "অনলাইন সিরিয়াল চালু",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        )
+                                    if (settings.bannerBadgeText.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = EmeraldPrimary,
+                                        ) {
+                                            Text(
+                                                text = settings.bannerBadgeText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                        Spacer(Modifier.height(6.dp))
                                     }
-                                    Spacer(Modifier.height(6.dp))
                                     Text(
                                         text = banner.title,
                                         style = MaterialTheme.typography.titleMedium,
@@ -356,7 +350,7 @@ fun HomeScreen(
             }
         }
 
-        // Totals Stats Row
+        // Dynamic Stats Row (only active counts)
         item {
             Row(
                 modifier = Modifier
@@ -382,7 +376,7 @@ fun HomeScreen(
                 )
                 MetricCard(
                     label = "বিশেষজ্ঞ বিভাগ",
-                    value = FormatUtils.toBengaliDigits(HealthcareCatalog.specialties.size),
+                    value = FormatUtils.toBengaliDigits(specialties.size),
                     icon = Icons.Rounded.Category,
                     iconTint = AccentBlue,
                     iconBg = AccentBlueBg,
@@ -391,149 +385,74 @@ fun HomeScreen(
             }
         }
 
-        // Common Diseases Horizontal List
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(
-                    title = "সাধারণ রোগের তালিকা",
-                    actionLabel = "সব দেখুন",
-                    onActionClick = onSeeAllDiseases,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(HealthcareCatalog.commonDiseases.take(7)) { disease ->
-                        Card(
-                            onClick = { onSpecialtyClick(disease.specialty) },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(196.dp),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MintContainer,
-                                ) {
-                                    Text(
-                                        text = disease.specialty,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = EmeraldDark,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    )
-                                }
-                                Text(
-                                    text = disease.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = disease.symptoms,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = "ডাক্তার দেখুন",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = EmeraldPrimary,
-                                    )
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = null,
-                                        tint = EmeraldPrimary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Specialist Departments 2-column Grid (10 departments)
-        item {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SectionHeader(
-                    title = "বিশেষজ্ঞ বিভাগসমূহ",
-                    actionLabel = "সব ডাক্তার",
-                    onActionClick = onSeeAllDoctors,
-                )
-                HealthcareCatalog.specialties.chunked(2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+        // Dynamic Common Diseases Horizontal List
+        if (settings.showDiseasesSection && diseases.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(
+                        title = settings.diseasesSectionTitle,
+                        actionLabel = "সব দেখুন",
+                        onActionClick = onSeeAllDiseases,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        rowItems.forEach { specialty ->
-                            val doctorCount = doctors.count { it.specialty == specialty.name }
+                        items(diseases.take(8), key = { it.id }) { disease ->
                             Card(
-                                onClick = { onSpecialtyClick(specialty.name) },
+                                onClick = { onSpecialtyClick(disease.specialty) },
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color.White),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("specialty_card_${specialty.name}"),
+                                modifier = Modifier.width(196.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(specialty.bgColor),
-                                        contentAlignment = Alignment.Center,
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MintContainer,
                                     ) {
-                                        Icon(
-                                            imageVector = specialty.icon,
-                                            contentDescription = specialty.name,
-                                            tint = specialty.iconColor,
-                                            modifier = Modifier.size(22.dp),
+                                        Text(
+                                            text = disease.specialty,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = EmeraldDark,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         )
                                     }
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = disease.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = disease.symptoms,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
                                         Text(
-                                            text = specialty.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (doctorCount > 0) {
-                                                "${FormatUtils.toBengaliDigits(doctorCount)} জন ডাক্তার"
-                                            } else {
-                                                specialty.subtitle
-                                            },
+                                            text = "ডাক্তার দেখুন",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = EmeraldPrimary,
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = null,
+                                            tint = EmeraldPrimary,
+                                            modifier = Modifier.size(14.dp),
                                         )
                                     }
                                 }
@@ -544,14 +463,98 @@ fun HomeScreen(
             }
         }
 
-        // Featured Hospitals Quick List
-        if (hospitals.isNotEmpty()) {
+        // Dynamic Specialist Departments Grid
+        if (specialties.isNotEmpty()) {
             item {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SectionHeader(title = "নোয়াখালীর হাসপাতাল ও ক্লিনিক")
+                    SectionHeader(
+                        title = settings.specialtiesSectionTitle,
+                        actionLabel = "সব ডাক্তার",
+                        onActionClick = onSeeAllDoctors,
+                    )
+                    specialties.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            rowItems.forEach { specialty ->
+                                val doctorCount = doctors.count { it.specialty == specialty.name }
+                                val (fgColor, bgColor) = HealthcareCatalog.resolveColors(specialty.colorKey)
+                                val icon = HealthcareCatalog.resolveIcon(specialty.iconKey)
+                                Card(
+                                    onClick = { onSpecialtyClick(specialty.name) },
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("specialty_card_${specialty.name}"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(bgColor),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = specialty.name,
+                                                tint = fgColor,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = specialty.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = if (doctorCount > 0) {
+                                                    "${FormatUtils.toBengaliDigits(doctorCount)} জন ডাক্তার"
+                                                } else {
+                                                    specialty.subtitle.ifBlank { "ডাক্তার দেখুন" }
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Dynamic Active Hospitals List
+        if (settings.showHospitalsSection && hospitals.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SectionHeader(title = settings.hospitalsSectionTitle)
                     hospitals.forEach { hospital ->
                         Card(
                             shape = RoundedCornerShape(16.dp),
@@ -599,19 +602,21 @@ fun HomeScreen(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
-                                Surface(
-                                    onClick = { FormatUtils.openDialer(context, hospital.phone) },
-                                    shape = CircleShape,
-                                    color = MintContainer,
-                                    modifier = Modifier.size(48.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Phone,
-                                            contentDescription = "হাসপাতালে কল করুন",
-                                            tint = EmeraldPrimary,
-                                            modifier = Modifier.size(20.dp),
-                                        )
+                                if (settings.showCallButton && hospital.phone.isNotBlank()) {
+                                    Surface(
+                                        onClick = { FormatUtils.openDialer(context, hospital.phone) },
+                                        shape = CircleShape,
+                                        color = MintContainer,
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Phone,
+                                                contentDescription = "হাসপাতালে কল করুন",
+                                                tint = EmeraldPrimary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }

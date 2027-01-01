@@ -83,9 +83,11 @@ private fun UserAppShell(viewModel: UserViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
-    val doctors by viewModel.doctors.collectAsStateWithLifecycle()
-    val hospitals by viewModel.hospitals.collectAsStateWithLifecycle()
-    val banners by viewModel.banners.collectAsStateWithLifecycle()
+    val doctors by viewModel.activeDoctors.collectAsStateWithLifecycle()
+    val hospitals by viewModel.activeHospitals.collectAsStateWithLifecycle()
+    val banners by viewModel.activeBanners.collectAsStateWithLifecycle()
+    val specialties by viewModel.activeSpecialties.collectAsStateWithLifecycle()
+    val diseases by viewModel.activeDiseases.collectAsStateWithLifecycle()
     val activePatient by viewModel.activePatient.collectAsStateWithLifecycle()
     val myBookings by viewModel.myBookings.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -103,7 +105,6 @@ private fun UserAppShell(viewModel: UserViewModel) {
         }
     }
 
-    // Back from secondary tabs returns cleanly to Home tab
     BackHandler(enabled = currentTab != UserTab.HOME) {
         viewModel.selectTab(UserTab.HOME)
     }
@@ -114,10 +115,7 @@ private fun UserAppShell(viewModel: UserViewModel) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NavigationBar(
-                containerColor = Color.White,
-                tonalElevation = 4.dp,
-            ) {
+            NavigationBar(containerColor = Color.White, tonalElevation = 4.dp) {
                 UserTab.entries.forEach { tab ->
                     val selected = currentTab == tab
                     val icon = when (tab) {
@@ -130,9 +128,7 @@ private fun UserAppShell(viewModel: UserViewModel) {
                     NavigationBarItem(
                         selected = selected,
                         onClick = { viewModel.selectTab(tab) },
-                        icon = {
-                            Icon(imageVector = icon, contentDescription = tab.label)
-                        },
+                        icon = { Icon(imageVector = icon, contentDescription = tab.label) },
                         label = {
                             Text(
                                 text = tab.label,
@@ -161,19 +157,25 @@ private fun UserAppShell(viewModel: UserViewModel) {
         ) {
             when (currentTab) {
                 UserTab.HOME -> HomeScreen(
+                    settings = settings,
                     doctors = doctors,
                     hospitals = hospitals,
                     banners = banners,
+                    specialties = specialties,
+                    diseases = diseases,
                     onSearchSubmit = { viewModel.openDoctorsWithSearch(it) },
                     onSpecialtyClick = { viewModel.openDoctorsWithSpecialty(it) },
                     onSeeAllDiseases = { viewModel.selectTab(UserTab.DISEASES) },
                     onSeeAllDoctors = { viewModel.openDoctorsWithSpecialty("সব") },
                 )
                 UserTab.DISEASES -> DiseasesScreen(
+                    diseases = diseases,
                     onFindDoctorBySpecialty = { viewModel.openDoctorsWithSpecialty(it) },
                 )
                 UserTab.DOCTORS -> DoctorsScreen(
                     doctors = doctors,
+                    specialties = specialties,
+                    showCallButton = settings.showCallButton,
                     searchQuery = searchQuery,
                     selectedSpecialty = selectedSpecialty,
                     onSearchChange = { viewModel.updateDoctorSearch(it) },
@@ -183,12 +185,14 @@ private fun UserAppShell(viewModel: UserViewModel) {
                 UserTab.MY_SERIALS -> MySerialsScreen(
                     activePatient = activePatient,
                     bookings = myBookings,
+                    allowCancel = settings.allowPatientCancel,
                     onCancelBooking = { viewModel.cancelBooking(it) },
                     onGoToDoctors = { viewModel.openDoctorsWithSpecialty("সব") },
                     onOpenRegistration = { viewModel.openRegistration() },
                 )
                 UserTab.PROFILE -> ProfileScreen(
                     patient = activePatient,
+                    settings = settings,
                     totalBookings = myBookings.size,
                     onRegisterOrEditClick = { viewModel.openRegistration() },
                     onLogoutClick = { viewModel.logout() },
@@ -200,26 +204,20 @@ private fun UserAppShell(viewModel: UserViewModel) {
         }
     }
 
-    // Registration / Edit Profile Sheet
     if (showRegistration) {
         PatientRegistrationSheet(
             existingPatient = activePatient,
             onDismiss = {
                 viewModel.dismissRegistration()
-                if (activePatient == null) {
-                    viewModel.dismissBookingSheet()
-                }
+                if (activePatient == null) viewModel.dismissBookingSheet()
             },
-            onSave = { patient ->
-                viewModel.savePatient(patient)
-            },
+            onSave = { patient -> viewModel.savePatient(patient) },
         )
     }
 
-    // Serial Booking Sheet (opens automatically once patient is registered)
     val doctorForBooking = pendingDoctor
     val patientForBooking = activePatient
-    if (doctorForBooking != null && patientForBooking != null && !showRegistration) {
+    if (doctorForBooking != null && patientForBooking != null && !showRegistration && !patientForBooking.isBlocked) {
         SerialBookingSheet(
             doctor = doctorForBooking,
             patient = patientForBooking,
@@ -231,7 +229,6 @@ private fun UserAppShell(viewModel: UserViewModel) {
         )
     }
 
-    // SL-001 Confirmation Dialog
     confirmedBooking?.let { booking ->
         BookingConfirmationDialog(
             booking = booking,

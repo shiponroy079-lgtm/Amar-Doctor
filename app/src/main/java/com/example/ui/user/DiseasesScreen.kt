@@ -48,7 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.HealthcareCatalog
+import com.example.data.DiseaseEntity
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
@@ -58,27 +58,24 @@ import com.example.ui.theme.StatusPendingFg
 
 @Composable
 fun DiseasesScreen(
+    diseases: List<DiseaseEntity>,
     onFindDoctorBySpecialty: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var query by remember { mutableStateOf("") }
-    var expandedName by remember { mutableStateOf<String?>(HealthcareCatalog.commonDiseases.firstOrNull()?.name) }
+    var expandedId by remember { mutableStateOf<Int?>(null) }
 
-    val filtered = remember(query) {
+    val filtered = remember(diseases, query) {
         val q = query.trim().lowercase()
-        if (q.isEmpty()) {
-            HealthcareCatalog.commonDiseases
-        } else {
-            HealthcareCatalog.commonDiseases.filter {
-                it.name.lowercase().contains(q) ||
-                    it.specialty.lowercase().contains(q) ||
-                    it.symptoms.lowercase().contains(q)
-            }
+        if (q.isEmpty()) diseases
+        else diseases.filter {
+            it.name.lowercase().contains(q) ||
+                it.specialty.lowercase().contains(q) ||
+                it.symptoms.lowercase().contains(q)
         }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Top Header
         Surface(
             color = Color.White,
             shadowElevation = 2.dp,
@@ -136,12 +133,10 @@ fun DiseasesScreen(
                     )
                 }
             } else {
-                items(filtered, key = { it.name }) { disease ->
-                    val isExpanded = expandedName == disease.name
+                items(filtered, key = { it.id }) { disease ->
+                    val isExpanded = expandedId == disease.id
                     Card(
-                        onClick = {
-                            expandedName = if (isExpanded) null else disease.name
-                        },
+                        onClick = { expandedId = if (isExpanded) null else disease.id },
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         border = BorderStroke(
@@ -214,49 +209,53 @@ fun DiseasesScreen(
 
                             AnimatedVisibility(visible = isExpanded) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MintContainer.copy(alpha = 0.65f),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Text(
-                                                text = "প্রাথমিক পরামর্শ",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = EmeraldDark,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                text = disease.advice,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
+                                    if (disease.advice.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MintContainer.copy(alpha = 0.65f),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Text(
+                                                    text = "প্রাথমিক পরামর্শ",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = EmeraldDark,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = disease.advice,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
                                         }
                                     }
 
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = StatusPendingBg,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(12.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.Top,
+                                    if (disease.warning.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = StatusPendingBg,
+                                            modifier = Modifier.fillMaxWidth(),
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.WarningAmber,
-                                                contentDescription = null,
-                                                tint = StatusPendingFg,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                            Text(
-                                                text = disease.warning,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = StatusPendingFg,
-                                                fontWeight = FontWeight.Medium,
-                                            )
+                                            Row(
+                                                modifier = Modifier.padding(12.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.Top,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.WarningAmber,
+                                                    contentDescription = null,
+                                                    tint = StatusPendingFg,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Text(
+                                                    text = disease.warning,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = StatusPendingFg,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                            }
                                         }
                                     }
 

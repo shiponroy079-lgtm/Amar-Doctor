@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +70,8 @@ import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintBorder
 import com.example.ui.theme.MintContainer
+import com.example.ui.theme.StatusCancelledBg
+import com.example.ui.theme.StatusCancelledFg
 import java.util.Calendar
 import java.util.Locale
 
@@ -116,42 +119,17 @@ fun PatientRegistrationSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            HealthTextField(
-                value = name,
-                onValueChange = { name = it; errorMsg = null },
-                label = "রোগীর পূর্ণ নাম *",
-                placeholder = "যেমন: মো. আব্দুর রহমান",
-                modifier = Modifier.testTag("reg_name_input"),
-            )
-            HealthTextField(
-                value = mobile,
-                onValueChange = { mobile = it; errorMsg = null },
-                label = "মোবাইল নম্বর *",
-                placeholder = "017XXXXXXXX",
-                keyboardType = KeyboardType.Phone,
-                modifier = Modifier.testTag("reg_mobile_input"),
-            )
-            HealthTextField(
-                value = nid,
-                onValueChange = { nid = it; errorMsg = null },
-                label = "NID / জন্মনিবন্ধন নম্বর *",
-                placeholder = "১০ বা ১৭ সংখ্যার নম্বর",
-                keyboardType = KeyboardType.Number,
-                modifier = Modifier.testTag("reg_nid_input"),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            HealthTextField(name, { name = it; errorMsg = null }, "রোগীর পূর্ণ নাম *", "যেমন: মো. আব্দুর রহমান", modifier = Modifier.testTag("reg_name_input"))
+            HealthTextField(mobile, { mobile = it; errorMsg = null }, "মোবাইল নম্বর *", "017XXXXXXXX", keyboardType = KeyboardType.Phone, modifier = Modifier.testTag("reg_mobile_input"))
+            HealthTextField(nid, { nid = it; errorMsg = null }, "NID / জন্মনিবন্ধন নম্বর *", "১০ বা ১৭ সংখ্যার নম্বর", keyboardType = KeyboardType.Number, modifier = Modifier.testTag("reg_nid_input"))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HealthTextField(
                     value = ageText,
                     onValueChange = { ageText = it.filter { c -> c.isDigit() }; errorMsg = null },
                     label = "বয়স *",
                     placeholder = "৩০",
                     keyboardType = KeyboardType.Number,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("reg_age_input"),
+                    modifier = Modifier.weight(1f).testTag("reg_age_input"),
                 )
                 HealthDropdownField(
                     label = "লিঙ্গ",
@@ -161,35 +139,11 @@ fun PatientRegistrationSheet(
                     modifier = Modifier.weight(1f),
                 )
             }
-            HealthTextField(
-                value = district,
-                onValueChange = { district = it },
-                label = "জেলা",
-                placeholder = "নোয়াখালী",
-            )
-            HealthDropdownField(
-                label = "উপজেলা",
-                selected = upazila,
-                options = HealthcareCatalog.noakhaliUpazilas,
-                onSelected = { upazila = it },
-            )
-            HealthTextField(
-                value = address,
-                onValueChange = { address = it; errorMsg = null },
-                label = "বিস্তারিত ঠিকানা *",
-                placeholder = "গ্রাম/মহল্লা, রোড, পোস্ট অফিস",
-                singleLine = false,
-                maxLines = 2,
-                modifier = Modifier.testTag("reg_address_input"),
-            )
+            HealthTextField(district, { district = it }, "জেলা", "নোয়াখালী")
+            HealthDropdownField("উপজেলা", upazila, HealthcareCatalog.noakhaliUpazilas, { upazila = it })
+            HealthTextField(address, { address = it; errorMsg = null }, "বিস্তারিত ঠিকানা *", "গ্রাম/মহল্লা, রোড, পোস্ট অফিস", singleLine = false, maxLines = 2, modifier = Modifier.testTag("reg_address_input"))
 
-            errorMsg?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+            errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
             Button(
                 onClick = {
@@ -211,16 +165,14 @@ fun PatientRegistrationSheet(
                                 district = district.trim().ifBlank { "নোয়াখালী" },
                                 upazila = upazila,
                                 address = address.trim(),
+                                isBlocked = existingPatient?.isBlocked ?: false,
                             ),
                         )
                     }
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("reg_save_button"),
+                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("reg_save_button"),
             ) {
                 Text("তথ্য সংরক্ষণ করুন", style = MaterialTheme.typography.titleSmall)
             }
@@ -243,12 +195,19 @@ fun SerialBookingSheet(
     val today = remember { FormatUtils.offsetDateIso(0) }
     val tomorrow = remember { FormatUtils.offsetDateIso(1) }
     val dayAfter = remember { FormatUtils.offsetDateIso(2) }
+    val enabledMethods = remember(settings) { PaymentMethod.enabledFrom(settings) }
 
     var selectedDate by remember { mutableStateOf(today) }
     var problemDescription by remember { mutableStateOf("") }
-    var selectedPayment by remember { mutableStateOf(PaymentMethod.CHAMBER) }
+    var selectedPayment by remember(enabledMethods) { mutableStateOf(enabledMethods.firstOrNull() ?: "") }
     var transactionId by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(enabledMethods) {
+        if (selectedPayment !in enabledMethods) {
+            selectedPayment = enabledMethods.firstOrNull() ?: ""
+        }
+    }
 
     val paymentNumber = when (selectedPayment) {
         PaymentMethod.BKASH -> settings.bkashNumber
@@ -294,29 +253,28 @@ fun SerialBookingSheet(
                 color = EmeraldDark,
             )
 
-            // Doctor Summary Card
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                 border = BorderStroke(1.dp, MintBorder),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DoctorAvatar(photoUrl = doctor.photoUrl, name = doctor.name, size = 56.dp)
                     Column(modifier = Modifier.weight(1f)) {
+                        Text(doctor.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            text = doctor.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            text = "${doctor.specialty} • ${doctor.hospital}" +
+                                if (doctor.chamber.isNotBlank()) " (${doctor.chamber})" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "${doctor.specialty} • ${doctor.hospital}",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "সময়: ${doctor.scheduleTime}",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
@@ -335,25 +293,12 @@ fun SerialBookingSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // Date Selection
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "সাক্ষাতের তারিখ",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(
-                        "আজ" to today,
-                        "আগামীকাল" to tomorrow,
-                        "পরশু" to dayAfter,
-                    ).forEach { (label, iso) ->
-                        val active = selectedDate == iso
+                Text("সাক্ষাতের তারিখ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("আজ" to today, "আগামীকাল" to tomorrow, "পরশু" to dayAfter).forEach { (label, iso) ->
                         FilterChip(
-                            selected = active,
+                            selected = selectedDate == iso,
                             onClick = { selectedDate = iso },
                             label = { Text(label) },
                             colors = FilterChipDefaults.filterChipColors(
@@ -367,20 +312,14 @@ fun SerialBookingSheet(
                     onClick = { showDatePicker() },
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, MintBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
                     Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = EmeraldPrimary)
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "নির্বাচিত তারিখ: ${FormatUtils.formatDateBn(selectedDate)}",
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Text("নির্বাচিত তারিখ: ${FormatUtils.formatDateBn(selectedDate)}", color = MaterialTheme.colorScheme.onSurface)
                 }
             }
 
-            // Problem Description
             HealthTextField(
                 value = problemDescription,
                 onValueChange = { problemDescription = it; errorMsg = null },
@@ -391,37 +330,39 @@ fun SerialBookingSheet(
                 modifier = Modifier.testTag("booking_problem_input"),
             )
 
-            // Payment Method Selection
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "পেমেন্ট মাধ্যম",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    PaymentMethod.all.forEach { method ->
-                        val active = selectedPayment == method
-                        FilterChip(
-                            selected = active,
-                            onClick = {
-                                selectedPayment = method
-                                errorMsg = null
-                            },
-                            label = { Text(method) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = EmeraldPrimary,
-                                selectedLabelColor = Color.White,
-                            ),
-                            modifier = Modifier.testTag("payment_chip_$method"),
+                Text("পেমেন্ট মাধ্যম", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                if (enabledMethods.isEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = StatusCancelledBg,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "বর্তমানে সব পেমেন্ট মাধ্যম অ্যাডমিন কর্তৃক বন্ধ রাখা হয়েছে।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StatusCancelledFg,
+                            modifier = Modifier.padding(12.dp),
                         )
+                    }
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        enabledMethods.forEach { method ->
+                            FilterChip(
+                                selected = selectedPayment == method,
+                                onClick = { selectedPayment = method; errorMsg = null },
+                                label = { Text(method) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = EmeraldPrimary,
+                                    selectedLabelColor = Color.White,
+                                ),
+                                modifier = Modifier.testTag("payment_chip_$method"),
+                            )
+                        }
                     }
                 }
             }
 
-            // Conditional Mobile Banking Transaction ID Box
             if (PaymentMethod.requiresTransactionId(selectedPayment)) {
                 Card(
                     shape = RoundedCornerShape(14.dp),
@@ -429,35 +370,16 @@ fun SerialBookingSheet(
                     border = BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "$selectedPayment নম্বর (Send Money)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldDark,
-                            )
-                            Text(
-                                text = paymentNumber,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldDark,
-                            )
+                            Text("$selectedPayment নম্বর (Send Money)", style = MaterialTheme.typography.labelSmall, color = EmeraldDark)
+                            Text(paymentNumber, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = EmeraldDark)
                         }
-                        IconButton(
-                            onClick = {
-                                FormatUtils.copyToClipboard(context, selectedPayment, paymentNumber)
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = "নম্বর কপি করুন",
-                                tint = EmeraldPrimary,
-                            )
+                        IconButton(onClick = { FormatUtils.copyToClipboard(context, selectedPayment, paymentNumber) }) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "নম্বর কপি করুন", tint = EmeraldPrimary)
                         }
                     }
                 }
@@ -471,17 +393,13 @@ fun SerialBookingSheet(
                 )
             }
 
-            errorMsg?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+            errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
             Button(
+                enabled = enabledMethods.isNotEmpty() && !patient.isBlocked,
                 onClick = {
                     when {
+                        selectedPayment.isBlank() -> errorMsg = "একটি পেমেন্ট মাধ্যম নির্বাচন করুন"
                         problemDescription.isBlank() -> errorMsg = "অনুগ্রহ করে রোগের সংক্ষিপ্ত বিবরণ লিখুন"
                         PaymentMethod.requiresTransactionId(selectedPayment) && transactionId.trim().length < 4 -> {
                             errorMsg = "$selectedPayment পেমেন্টের সঠিক Transaction ID দিন"
@@ -496,15 +414,9 @@ fun SerialBookingSheet(
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("confirm_booking_button"),
+                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("confirm_booking_button"),
             ) {
-                Text(
-                    text = "সিরিয়াল কনফার্ম করুন (${FormatUtils.formatTaka(doctor.fee)})",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Text("সিরিয়াল কনফার্ম করুন (${FormatUtils.formatTaka(doctor.fee)})", style = MaterialTheme.typography.titleSmall)
             }
         }
     }
@@ -520,27 +432,16 @@ fun BookingConfirmationDialog(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
         title = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(MintContainer),
+                    modifier = Modifier.size(64.dp).clip(CircleShape).background(MintContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(38.dp),
-                    )
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(38.dp))
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "সিরিয়াল সফলভাবে কনফার্ম!",
+                    text = "সিরিয়াল সফলভাবে গৃহীত!",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = EmeraldDark,
@@ -554,10 +455,7 @@ fun BookingConfirmationDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = EmeraldPrimary,
-                ) {
+                Surface(shape = RoundedCornerShape(14.dp), color = EmeraldPrimary) {
                     Text(
                         text = booking.serialNumber,
                         style = MaterialTheme.typography.headlineMedium,
@@ -566,12 +464,7 @@ fun BookingConfirmationDialog(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
                     )
                 }
-                Text(
-                    text = booking.doctorName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                )
+                Text(booking.doctorName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(
                     text = "তারিখ: ${FormatUtils.formatDateBn(booking.date)}\nপেমেন্ট: ${booking.paymentMethod} • ${FormatUtils.formatTaka(booking.fee)}",
                     style = MaterialTheme.typography.bodySmall,
@@ -581,20 +474,12 @@ fun BookingConfirmationDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onViewMySerials,
-                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                shape = RoundedCornerShape(12.dp),
-            ) {
+            Button(onClick = onViewMySerials, colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary), shape = RoundedCornerShape(12.dp)) {
                 Text("আমার সিরিয়াল দেখুন")
             }
         },
         dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                border = BorderStroke(1.dp, EmeraldPrimary),
-                shape = RoundedCornerShape(12.dp),
-            ) {
+            OutlinedButton(onClick = onDismiss, border = BorderStroke(1.dp, EmeraldPrimary), shape = RoundedCornerShape(12.dp)) {
                 Text("ঠিক আছে", color = EmeraldPrimary)
             }
         },

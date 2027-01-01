@@ -5,16 +5,19 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.BannerEntity
 import com.example.data.BookingEntity
+import com.example.data.DiseaseEntity
 import com.example.data.DoctorEntity
 import com.example.data.HealthcareRepository
 import com.example.data.HospitalEntity
 import com.example.data.PatientEntity
 import com.example.data.SeedData
 import com.example.data.SettingsEntity
+import com.example.data.SpecialtyEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,13 +35,25 @@ class UserViewModel(private val repository: HealthcareRepository) : ViewModel() 
         viewModelScope.launch { repository.ensureSeeded() }
     }
 
-    val doctors: StateFlow<List<DoctorEntity>> = repository.doctors
+    // Strictly expose ONLY active items to the User Panel
+    val activeDoctors: StateFlow<List<DoctorEntity>> = repository.doctors
+        .map { list -> list.filter { it.isActive } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val hospitals: StateFlow<List<HospitalEntity>> = repository.hospitals
+    val activeHospitals: StateFlow<List<HospitalEntity>> = repository.hospitals
+        .map { list -> list.filter { it.isActive } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val banners: StateFlow<List<BannerEntity>> = repository.banners
+    val activeBanners: StateFlow<List<BannerEntity>> = repository.banners
+        .map { list -> list.filter { it.isActive } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeSpecialties: StateFlow<List<SpecialtyEntity>> = repository.specialties
+        .map { list -> list.filter { it.isActive } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeDiseases: StateFlow<List<DiseaseEntity>> = repository.diseases
+        .map { list -> list.filter { it.isActive } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activePatient: StateFlow<PatientEntity?> = repository.activePatient
@@ -96,8 +111,13 @@ class UserViewModel(private val repository: HealthcareRepository) : ViewModel() 
     }
 
     fun startBooking(doctor: DoctorEntity) {
+        val currentPatient = activePatient.value
+        if (currentPatient != null && currentPatient.isBlocked) {
+            _message.value = "আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে। নতুন সিরিয়াল নেওয়া যাবে না।"
+            return
+        }
         _pendingDoctorForBooking.value = doctor
-        if (activePatient.value == null) {
+        if (currentPatient == null) {
             _showRegistrationSheet.value = true
         }
     }
@@ -122,12 +142,16 @@ class UserViewModel(private val repository: HealthcareRepository) : ViewModel() 
         _message.value = null
     }
 
-    fun savePatient(patient: PatientEntity, onDone: (PatientEntity) -> Unit = {}) {
+    fun savePatient(patient: PatientEntity) {
         viewModelScope.launch {
             val saved = repository.registerOrUpdatePatient(patient)
             _showRegistrationSheet.value = false
-            _message.value = "আপনার প্রোফাইল সফলভাবে সংরক্ষণ করা হয়েছে"
-            onDone(saved)
+            if (saved.isBlocked) {
+                _pendingDoctorForBooking.value = null
+                _message.value = "আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে।"
+            } else {
+                _message.value = "আপনার প্রোফাইল সফলভাবে সংরক্ষণ করা হয়েছে"
+            }
         }
     }
 
@@ -142,6 +166,11 @@ class UserViewModel(private val repository: HealthcareRepository) : ViewModel() 
             _showRegistrationSheet.value = true
             return
         }
+        if (patient.isBlocked) {
+            _pendingDoctorForBooking.value = null
+            _message.value = "আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে।"
+            return
+        }
         viewModelScope.launch {
             val booking = repository.createBooking(
                 doctor = doctor,
@@ -152,11 +181,19 @@ class UserViewModel(private val repository: HealthcareRepository) : ViewModel() 
                 transactionId = transactionId,
             )
             _pendingDoctorForBooking.value = null
-            _confirmedBooking.value = booking
+            if (booking != null) {
+                _confirmedBooking.value = booking
+            } else {
+                _message.value = "আপনার অ্যাকাউন্টটি ব্লক থাকায় সিরিয়াল বুকিং করা যায়নি।"
+            }
         }
     }
 
     fun cancelBooking(bookingId: Int) {
+        if (!settings.value.allowPatientCancel) {
+            _message.value = "বর্তমানে সিরিয়াল বাতিল করার সুবিধা অ্যাডমিন কর্তৃক বন্ধ রাখা হয়েছে।"
+            return
+        }
         viewModelScope.launch {
             repository.cancelBooking(bookingId)
             _message.value = "সিরিয়ালটি বাতিল করা হয়েছে"

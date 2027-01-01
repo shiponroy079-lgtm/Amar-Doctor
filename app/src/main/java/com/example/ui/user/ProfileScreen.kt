@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
@@ -59,14 +60,17 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.FormatUtils
 import com.example.data.PatientEntity
+import com.example.data.SettingsEntity
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintContainer
+import com.example.ui.theme.StatusCancelledBg
 import com.example.ui.theme.StatusCancelledFg
 
 @Composable
 fun ProfileScreen(
     patient: PatientEntity?,
+    settings: SettingsEntity,
     totalBookings: Int,
     onRegisterOrEditClick: () -> Unit,
     onLogoutClick: () -> Unit,
@@ -78,7 +82,6 @@ fun ProfileScreen(
         contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Header
         item {
             Box(
                 modifier = Modifier
@@ -102,12 +105,7 @@ fun ProfileScreen(
                                 .background(Color.White.copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(34.dp),
-                            )
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -124,10 +122,10 @@ fun ProfileScreen(
                             Spacer(Modifier.height(4.dp))
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color.White.copy(alpha = 0.18f),
+                                color = if (patient.isBlocked) StatusCancelledFg else Color.White.copy(alpha = 0.18f),
                             ) {
                                 Text(
-                                    text = "মোট সিরিয়াল: ${FormatUtils.toBengaliDigits(totalBookings)}টি",
+                                    text = if (patient.isBlocked) "ব্লককৃত অ্যাকাউন্ট" else "মোট সিরিয়াল: ${FormatUtils.toBengaliDigits(totalBookings)}টি",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
@@ -147,6 +145,33 @@ fun ProfileScreen(
                             text = "দ্রুত সিরিয়াল বুকিংয়ের জন্য আপনার তথ্য সংরক্ষণ করুন",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.88f),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (patient?.isBlocked == true) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = StatusCancelledBg,
+                    border = BorderStroke(1.dp, StatusCancelledFg.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Rounded.Block, contentDescription = null, tint = StatusCancelledFg)
+                        Text(
+                            text = "আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক ব্লক করা হয়েছে। বিস্তারিত জানতে যোগাযোগ করুন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StatusCancelledFg,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
@@ -327,12 +352,7 @@ fun ProfileScreen(
                                 .background(MintContainer),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AdminPanelSettings,
-                                contentDescription = null,
-                                tint = EmeraldPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(20.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -349,22 +369,20 @@ fun ProfileScreen(
                         }
                     }
                 }
-                Text(
-                    text = "নোয়াখালী স্বাস্থ্যসেবা • সংস্করণ ১.০",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (settings.footerText.isNotBlank()) {
+                    Text(
+                        text = settings.footerText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ProfileInfoRow(
-    icon: ImageVector,
-    label: String,
-    value: String,
-) {
+private fun ProfileInfoRow(icon: ImageVector, label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -377,25 +395,11 @@ private fun ProfileInfoRow(
                 .background(MintContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = EmeraldPrimary,
-                modifier = Modifier.size(18.dp),
-            )
+            Icon(icon, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = value.ifBlank { "—" },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

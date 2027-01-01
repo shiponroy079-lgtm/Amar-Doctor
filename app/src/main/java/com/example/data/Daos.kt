@@ -43,6 +43,9 @@ interface HospitalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(hospitals: List<HospitalEntity>)
 
+    @Update
+    suspend fun update(hospital: HospitalEntity)
+
     @Delete
     suspend fun delete(hospital: HospitalEntity)
 }
@@ -61,8 +64,53 @@ interface BannerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(banners: List<BannerEntity>)
 
+    @Update
+    suspend fun update(banner: BannerEntity)
+
     @Delete
     suspend fun delete(banner: BannerEntity)
+}
+
+@Dao
+interface SpecialtyDao {
+    @Query("SELECT * FROM specialties ORDER BY sortOrder ASC, id ASC")
+    fun observeAll(): Flow<List<SpecialtyEntity>>
+
+    @Query("SELECT COUNT(*) FROM specialties")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(specialty: SpecialtyEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(specialties: List<SpecialtyEntity>)
+
+    @Update
+    suspend fun update(specialty: SpecialtyEntity)
+
+    @Delete
+    suspend fun delete(specialty: SpecialtyEntity)
+}
+
+@Dao
+interface DiseaseDao {
+    @Query("SELECT * FROM diseases ORDER BY id ASC")
+    fun observeAll(): Flow<List<DiseaseEntity>>
+
+    @Query("SELECT COUNT(*) FROM diseases")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(disease: DiseaseEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(diseases: List<DiseaseEntity>)
+
+    @Update
+    suspend fun update(disease: DiseaseEntity)
+
+    @Delete
+    suspend fun delete(disease: DiseaseEntity)
 }
 
 @Dao
@@ -84,6 +132,9 @@ interface PatientDao {
 
     @Update
     suspend fun update(patient: PatientEntity)
+
+    @Query("UPDATE patients SET isBlocked = :blocked WHERE id = :id")
+    suspend fun setBlocked(id: Int, blocked: Boolean)
 }
 
 @Dao
@@ -93,9 +144,6 @@ interface BookingDao {
 
     @Query("SELECT * FROM bookings WHERE patientId = :patientId ORDER BY createdAt DESC, id DESC")
     fun observeByPatient(patientId: Int): Flow<List<BookingEntity>>
-
-    @Query("SELECT COUNT(*) FROM bookings")
-    suspend fun count(): Int
 
     @Query("SELECT MAX(id) FROM bookings")
     suspend fun maxId(): Int?

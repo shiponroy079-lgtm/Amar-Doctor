@@ -14,6 +14,8 @@ class HealthcareRepository(private val db: AppDatabase) {
     val doctors: Flow<List<DoctorEntity>> = db.doctorDao().observeAll()
     val hospitals: Flow<List<HospitalEntity>> = db.hospitalDao().observeAll()
     val banners: Flow<List<BannerEntity>> = db.bannerDao().observeAll()
+    val specialties: Flow<List<SpecialtyEntity>> = db.specialtyDao().observeAll()
+    val diseases: Flow<List<DiseaseEntity>> = db.diseaseDao().observeAll()
     val patients: Flow<List<PatientEntity>> = db.patientDao().observeAll()
     val allBookings: Flow<List<BookingEntity>> = db.bookingDao().observeAll()
     val settings: Flow<SettingsEntity> = db.settingsDao().observeSettings()
@@ -41,6 +43,12 @@ class HealthcareRepository(private val db: AppDatabase) {
             if (db.hospitalDao().count() == 0) {
                 db.hospitalDao().insertAll(SeedData.defaultHospitals)
             }
+            if (db.specialtyDao().count() == 0) {
+                db.specialtyDao().insertAll(SeedData.defaultSpecialties)
+            }
+            if (db.diseaseDao().count() == 0) {
+                db.diseaseDao().insertAll(SeedData.defaultDiseases)
+            }
             if (db.doctorDao().count() == 0) {
                 db.doctorDao().insertAll(SeedData.defaultDoctors)
             }
@@ -55,21 +63,23 @@ class HealthcareRepository(private val db: AppDatabase) {
     suspend fun registerOrUpdatePatient(patient: PatientEntity): PatientEntity {
         ensureSeeded()
         val id = if (patient.id > 0) {
-            db.patientDao().update(patient)
-            patient.id
+            val existing = db.patientDao().getById(patient.id)
+            val safe = patient.copy(isBlocked = existing?.isBlocked ?: patient.isBlocked)
+            db.patientDao().update(safe)
+            safe.id
         } else {
             val existingByMobile = db.patientDao().getByMobile(patient.mobile.trim())
             if (existingByMobile != null) {
-                val updated = patient.copy(id = existingByMobile.id)
+                val updated = patient.copy(id = existingByMobile.id, isBlocked = existingByMobile.isBlocked)
                 db.patientDao().update(updated)
                 updated.id
             } else {
-                db.patientDao().insert(patient).toInt()
+                db.patientDao().insert(patient.copy(isBlocked = false)).toInt()
             }
         }
         val current = db.settingsDao().getSettings() ?: SeedData.defaultSettings()
         db.settingsDao().upsert(current.copy(activePatientId = id))
-        return patient.copy(id = id)
+        return db.patientDao().getById(id) ?: patient.copy(id = id)
     }
 
     suspend fun logoutPatient() {
@@ -86,21 +96,24 @@ class HealthcareRepository(private val db: AppDatabase) {
         problemDescription: String,
         paymentMethod: String,
         transactionId: String,
-    ): BookingEntity {
+    ): BookingEntity? {
         return bookingMutex.withLock {
             ensureSeeded()
+            val freshPatient = db.patientDao().getById(patient.id) ?: patient
+            if (freshPatient.isBlocked) return@withLock null
             val settings = db.settingsDao().getSettings() ?: SeedData.defaultSettings()
             val nextNumber = (db.bookingDao().maxId() ?: 0) + 1
             val serial = "SL-" + nextNumber.toString().padStart(3, '0')
+            val chamberLabel = if (doctor.chamber.isNotBlank()) "${doctor.hospital} (${doctor.chamber})" else doctor.hospital
             val booking = BookingEntity(
                 serialNumber = serial,
-                patientId = patient.id,
-                patientName = patient.name,
-                patientMobile = patient.mobile,
+                patientId = freshPatient.id,
+                patientName = freshPatient.name,
+                patientMobile = freshPatient.mobile,
                 doctorId = doctor.id,
                 doctorName = doctor.name,
                 doctorSpecialty = doctor.specialty,
-                hospitalName = doctor.hospital,
+                hospitalName = chamberLabel,
                 date = date,
                 problemDescription = problemDescription.trim(),
                 fee = doctor.fee,
@@ -128,63 +141,72 @@ class HealthcareRepository(private val db: AppDatabase) {
     }
 
     suspend fun saveDoctor(doctor: DoctorEntity) {
-        if (doctor.id == 0) {
-            db.doctorDao().insert(doctor)
-        } else {
-            db.doctorDao().update(doctor)
-        }
+        if (doctor.id == 0) db.doctorDao().insert(doctor) else db.doctorDao().update(doctor)
     }
 
-    suspend fun deleteDoctor(doctor: DoctorEntity) {
-        db.doctorDao().delete(doctor)
+    suspend fun toggleDoctorActive(doctor: DoctorEntity) {
+        db.doctorDao().update(doctor.copy(isActive = !doctor.isActive))
     }
 
-    suspend fun addHospital(name: String, address: String, phone: String) {
-        db.hospitalDao().insert(
-            HospitalEntity(
-                name = name.trim(),
-                address = address.trim(),
-                phone = phone.trim(),
-            ),
-        )
+    suspend fun deleteDoctor(doctor: DoctorEntity) = db.doctorDao().delete(doctor)
+
+    suspend fun saveHospital(hospital: HospitalEntity) {
+        if (hospital.id == 0) db.hospitalDao().insert(hospital) else db.hospitalDao().update(hospital)
     }
 
-    suspend fun deleteHospital(hospital: HospitalEntity) {
-        db.hospitalDao().delete(hospital)
+    suspend fun toggleHospitalActive(hospital: HospitalEntity) {
+        db.hospitalDao().update(hospital.copy(isActive = !hospital.isActive))
     }
 
-    suspend fun addBanner(imageUrl: String, title: String, link: String) {
-        db.bannerDao().insert(
-            BannerEntity(
-                imageUrl = imageUrl.trim(),
-                title = title.trim(),
-                link = link.trim(),
-            ),
-        )
+    suspend fun deleteHospital(hospital: HospitalEntity) = db.hospitalDao().delete(hospital)
+
+    suspend fun saveBanner(banner: BannerEntity) {
+        if (banner.id == 0) db.bannerDao().insert(banner) else db.bannerDao().update(banner)
     }
 
-    suspend fun deleteBanner(banner: BannerEntity) {
-        db.bannerDao().delete(banner)
+    suspend fun toggleBannerActive(banner: BannerEntity) {
+        db.bannerDao().update(banner.copy(isActive = !banner.isActive))
+    }
+
+    suspend fun deleteBanner(banner: BannerEntity) = db.bannerDao().delete(banner)
+
+    suspend fun saveSpecialty(specialty: SpecialtyEntity) {
+        if (specialty.id == 0) db.specialtyDao().insert(specialty) else db.specialtyDao().update(specialty)
+    }
+
+    suspend fun toggleSpecialtyActive(specialty: SpecialtyEntity) {
+        db.specialtyDao().update(specialty.copy(isActive = !specialty.isActive))
+    }
+
+    suspend fun deleteSpecialty(specialty: SpecialtyEntity) = db.specialtyDao().delete(specialty)
+
+    suspend fun saveDisease(disease: DiseaseEntity) {
+        if (disease.id == 0) db.diseaseDao().insert(disease) else db.diseaseDao().update(disease)
+    }
+
+    suspend fun toggleDiseaseActive(disease: DiseaseEntity) {
+        db.diseaseDao().update(disease.copy(isActive = !disease.isActive))
+    }
+
+    suspend fun deleteDisease(disease: DiseaseEntity) = db.diseaseDao().delete(disease)
+
+    suspend fun setPatientBlocked(patientId: Int, blocked: Boolean) {
+        db.patientDao().setBlocked(patientId, blocked)
     }
 
     suspend fun updateBookingStatus(bookingId: Int, status: String) {
         db.bookingDao().updateStatus(bookingId, status)
     }
 
-    suspend fun updateSettings(
-        commissionPerSerial: Int,
-        bkashNumber: String,
-        nagadNumber: String,
-        rocketNumber: String,
-    ) {
+    suspend fun updateSettings(updated: SettingsEntity) {
         ensureSeeded()
         val current = db.settingsDao().getSettings() ?: SeedData.defaultSettings()
         db.settingsDao().upsert(
-            current.copy(
-                commissionPerSerial = commissionPerSerial.coerceAtLeast(0),
-                bkashNumber = bkashNumber.trim(),
-                nagadNumber = nagadNumber.trim(),
-                rocketNumber = rocketNumber.trim(),
+            updated.copy(
+                id = 1,
+                adminPasswordHash = current.adminPasswordHash,
+                activePatientId = current.activePatientId,
+                commissionPerSerial = updated.commissionPerSerial.coerceAtLeast(0),
             ),
         )
     }
@@ -192,12 +214,8 @@ class HealthcareRepository(private val db: AppDatabase) {
     suspend fun changeAdminPassword(currentPassword: String, newPassword: String): Boolean {
         ensureSeeded()
         val current = db.settingsDao().getSettings() ?: SeedData.defaultSettings()
-        if (!PasswordUtils.verify(currentPassword, current.adminPasswordHash)) {
-            return false
-        }
-        db.settingsDao().upsert(
-            current.copy(adminPasswordHash = PasswordUtils.hash(newPassword)),
-        )
+        if (!PasswordUtils.verify(currentPassword, current.adminPasswordHash)) return false
+        db.settingsDao().upsert(current.copy(adminPasswordHash = PasswordUtils.hash(newPassword)))
         return true
     }
 }

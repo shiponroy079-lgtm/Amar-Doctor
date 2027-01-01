@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -50,6 +49,7 @@ import com.example.data.DoctorEntity
 import com.example.data.FormatUtils
 import com.example.data.HospitalEntity
 import com.example.data.PatientEntity
+import com.example.ui.components.ActiveBadge
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MetricCard
 import com.example.ui.components.SectionHeader
@@ -82,24 +82,19 @@ fun AdminDashboardTab(
     val todayCount = remember(bookings, todayIso) { bookings.count { it.date == todayIso } }
     val totalIncome = remember(activeBookings) { activeBookings.sumOf { it.fee } }
     val totalCommission = remember(activeBookings) { activeBookings.sumOf { it.commission } }
+    val activeDocCount = remember(doctors) { doctors.count { it.isActive } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            SectionHeader(title = "ড্যাশবোর্ড সারসংক্ষেপ")
-        }
+        item { SectionHeader(title = "ড্যাশবোর্ড সারসংক্ষেপ") }
 
-        // Row 1: Total Doctors & Total Patients
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard(
-                    label = "মোট ডাক্তার",
+                    label = "মোট ডাক্তার (চালু: ${FormatUtils.toBengaliDigits(activeDocCount)})",
                     value = FormatUtils.toBengaliDigits(doctors.size),
                     icon = Icons.Rounded.MedicalServices,
                     iconTint = EmeraldPrimary,
@@ -117,12 +112,8 @@ fun AdminDashboardTab(
             }
         }
 
-        // Row 2: Today's Serial & Hospitals
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard(
                     label = "আজকের সিরিয়াল",
                     value = FormatUtils.toBengaliDigits(todayCount),
@@ -142,12 +133,8 @@ fun AdminDashboardTab(
             }
         }
 
-        // Row 3: Total Income & My Commission
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MetricCard(
                     label = "মোট আয়",
                     value = "৳${FormatUtils.toBengaliDigits(totalIncome)}",
@@ -168,11 +155,7 @@ fun AdminDashboardTab(
         }
 
         item {
-            SectionHeader(
-                title = "সাম্প্রতিক সিরিয়ালসমূহ",
-                actionLabel = "সব দেখুন",
-                onActionClick = onGoToBookings,
-            )
+            SectionHeader(title = "সাম্প্রতিক সিরিয়ালসমূহ", actionLabel = "সব দেখুন", onActionClick = onGoToBookings)
         }
 
         if (bookings.isEmpty()) {
@@ -192,28 +175,14 @@ fun AdminDashboardTab(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${booking.serialNumber} • ${booking.patientName}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "${booking.doctorName} • ${FormatUtils.formatDateBn(booking.date)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = "ফি: ${FormatUtils.formatTaka(booking.fee)} | কমিশন: ${FormatUtils.formatTaka(booking.commission)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldPrimary,
-                            )
+                            Text("${booking.serialNumber} • ${booking.patientName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("${booking.doctorName} • ${FormatUtils.formatDateBn(booking.date)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("ফি: ${FormatUtils.formatTaka(booking.fee)} | কমিশন: ${FormatUtils.formatTaka(booking.commission)}", style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary)
                         }
                         StatusChip(status = booking.status)
                     }
@@ -222,11 +191,7 @@ fun AdminDashboardTab(
         }
 
         item {
-            SectionHeader(
-                title = "ডাক্তার তালিকা সংক্ষেপে",
-                actionLabel = "ম্যানেজ করুন",
-                onActionClick = onGoToDoctors,
-            )
+            SectionHeader(title = "ডাক্তার তালিকা সংক্ষেপে", actionLabel = "ম্যানেজ করুন", onActionClick = onGoToDoctors)
         }
         items(doctors.take(3), key = { "dash_doc_${it.id}" }) { doc ->
             Card(
@@ -236,26 +201,18 @@ fun AdminDashboardTab(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(doc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            "${doc.specialty} • ${doc.hospital}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(doc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            ActiveBadge(isActive = doc.isActive)
+                        }
+                        Text("${doc.specialty} • ${doc.hospital}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(
-                        FormatUtils.formatTaka(doc.fee),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = EmeraldPrimary,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Text(FormatUtils.formatTaka(doc.fee), style = MaterialTheme.typography.labelLarge, color = EmeraldPrimary, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -280,9 +237,8 @@ fun AdminBookingsTab(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(options) { opt ->
-                val selected = filter == opt
                 FilterChip(
-                    selected = selected,
+                    selected = filter == opt,
                     onClick = { filter = opt },
                     label = { Text(opt) },
                     colors = FilterChipDefaults.filterChipColors(
@@ -312,9 +268,7 @@ fun AdminBookingsTab(
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_booking_${booking.serialNumber}"),
+                        modifier = Modifier.fillMaxWidth().testTag("admin_booking_${booking.serialNumber}"),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -325,10 +279,7 @@ fun AdminBookingsTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MintContainer,
-                                ) {
+                                Surface(shape = RoundedCornerShape(8.dp), color = MintContainer) {
                                     Text(
                                         text = booking.serialNumber,
                                         style = MaterialTheme.typography.titleSmall,
@@ -340,21 +291,9 @@ fun AdminBookingsTab(
                                 StatusChip(status = booking.status)
                             }
 
-                            Text(
-                                text = "রোগী: ${booking.patientName} (${FormatUtils.toBengaliDigits(booking.patientMobile)})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = "ডাক্তার: ${booking.doctorName} • ${booking.doctorSpecialty}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "তারিখ: ${FormatUtils.formatDateBn(booking.date)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Text("রোগী: ${booking.patientName} (${FormatUtils.toBengaliDigits(booking.patientMobile)})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("ডাক্তার: ${booking.doctorName} • ${booking.doctorSpecialty}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            Text("তারিখ: ${FormatUtils.formatDateBn(booking.date)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                             Box(
                                 modifier = Modifier
@@ -376,37 +315,31 @@ fun AdminBookingsTab(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (booking.problemDescription.isNotBlank()) {
-                                        Text(
-                                            text = "সমস্যা: ${booking.problemDescription}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        Text("সমস্যা: ${booking.problemDescription}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
 
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text("স্ট্যাটাস পরিবর্তন করুন (কনফার্ম / সম্পন্ন / বাতিল):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                            Text(
-                                text = "স্ট্যাটাস বদলান:",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 BookingStatus.all.forEach { st ->
                                     val active = booking.status == st
                                     val activeColor = when (st) {
+                                        BookingStatus.CONFIRMED -> AccentBlue
                                         BookingStatus.COMPLETED -> StatusDoneFg
                                         BookingStatus.CANCELLED -> StatusCancelledFg
                                         else -> StatusPendingFg
                                     }
+                                    val actionLabel = when (st) {
+                                        BookingStatus.CONFIRMED -> "কনফার্ম"
+                                        else -> st
+                                    }
                                     FilterChip(
                                         selected = active,
                                         onClick = { if (!active) onUpdateStatus(booking.id, st) },
-                                        label = { Text(st) },
+                                        label = { Text(actionLabel) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = activeColor,
                                             selectedLabelColor = Color.White,

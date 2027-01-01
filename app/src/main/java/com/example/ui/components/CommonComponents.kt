@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocalHospital
+import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -28,6 +29,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +57,8 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.BookingStatus
 import com.example.data.HealthcareCatalog
+import com.example.ui.theme.AccentBlue
+import com.example.ui.theme.AccentBlueBg
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintBorder
 import com.example.ui.theme.MintContainer
@@ -63,6 +68,41 @@ import com.example.ui.theme.StatusDoneBg
 import com.example.ui.theme.StatusDoneFg
 import com.example.ui.theme.StatusPendingBg
 import com.example.ui.theme.StatusPendingFg
+
+@Composable
+fun AppLogoBadge(
+    logoUrl: String,
+    appName: String,
+    size: Dp = 48.dp,
+    modifier: Modifier = Modifier,
+) {
+    if (logoUrl.isNotBlank()) {
+        AsyncImage(
+            model = logoUrl.trim(),
+            contentDescription = appName,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(size)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.2f)),
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MedicalServices,
+                contentDescription = appName,
+                tint = Color.White,
+                modifier = Modifier.size(size * 0.54f),
+            )
+        }
+    }
+}
 
 @Composable
 fun DoctorAvatar(
@@ -108,6 +148,7 @@ fun DoctorAvatar(
 @Composable
 fun StatusChip(status: String, modifier: Modifier = Modifier) {
     val (bg, fg) = when (status) {
+        BookingStatus.CONFIRMED -> AccentBlueBg to AccentBlue
         BookingStatus.COMPLETED -> StatusDoneBg to StatusDoneFg
         BookingStatus.CANCELLED -> StatusCancelledBg to StatusCancelledFg
         else -> StatusPendingBg to StatusPendingFg
@@ -123,6 +164,63 @@ fun StatusChip(status: String, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.SemiBold,
             color = fg,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+fun ActiveBadge(isActive: Boolean, activeText: String = "চালু", inactiveText: String = "বন্ধ") {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (isActive) StatusDoneBg else StatusCancelledBg,
+    ) {
+        Text(
+            text = if (isActive) activeText else inactiveText,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (isActive) StatusDoneFg else StatusCancelledFg,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+fun SwitchSettingRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = EmeraldPrimary,
+            ),
         )
     }
 }

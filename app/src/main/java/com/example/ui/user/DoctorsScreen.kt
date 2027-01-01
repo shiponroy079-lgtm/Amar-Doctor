@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MeetingRoom
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -51,7 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.DoctorEntity
 import com.example.data.FormatUtils
-import com.example.data.HealthcareCatalog
+import com.example.data.SpecialtyEntity
 import com.example.ui.components.DoctorAvatar
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.EmeraldDark
@@ -62,6 +63,8 @@ import com.example.ui.theme.MintContainer
 @Composable
 fun DoctorsScreen(
     doctors: List<DoctorEntity>,
+    specialties: List<SpecialtyEntity>,
+    showCallButton: Boolean,
     searchQuery: String,
     selectedSpecialty: String,
     onSearchChange: (String) -> Unit,
@@ -70,7 +73,7 @@ fun DoctorsScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val filterOptions = remember { listOf("সব") + HealthcareCatalog.specialtyNames }
+    val filterOptions = remember(specialties) { listOf("সব") + specialties.map { it.name } }
 
     val filteredDoctors = remember(doctors, searchQuery, selectedSpecialty) {
         val q = searchQuery.trim().lowercase()
@@ -80,13 +83,13 @@ fun DoctorsScreen(
                 doc.name.lowercase().contains(q) ||
                 doc.degree.lowercase().contains(q) ||
                 doc.specialty.lowercase().contains(q) ||
-                doc.hospital.lowercase().contains(q)
+                doc.hospital.lowercase().contains(q) ||
+                doc.chamber.lowercase().contains(q)
             matchesSpecialty && matchesQuery
         }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Header + Search + Filters
         Surface(
             color = Color.White,
             shadowElevation = 2.dp,
@@ -98,26 +101,18 @@ fun DoctorsScreen(
                     .padding(top = 14.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column {
-                        Text(
-                            text = "বিশেষজ্ঞ ডাক্তার তালিকা",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "মোট ${FormatUtils.toBengaliDigits(filteredDoctors.size)} জন ডাক্তার পাওয়া গেছে",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        text = "বিশেষজ্ঞ ডাক্তার তালিকা",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "মোট ${FormatUtils.toBengaliDigits(filteredDoctors.size)} জন ডাক্তার পাওয়া গেছে",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 OutlinedTextField(
@@ -183,7 +178,6 @@ fun DoctorsScreen(
             }
         }
 
-        // Doctor Cards List
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -213,6 +207,7 @@ fun DoctorsScreen(
                 items(filteredDoctors, key = { it.id }) { doctor ->
                     DoctorCard(
                         doctor = doctor,
+                        showCallButton = showCallButton && doctor.phone.isNotBlank(),
                         onBookClick = { onBookClick(doctor) },
                         onCallClick = { FormatUtils.openDialer(context, doctor.phone) },
                     )
@@ -225,6 +220,7 @@ fun DoctorsScreen(
 @Composable
 private fun DoctorCard(
     doctor: DoctorEntity,
+    showCallButton: Boolean,
     onBookClick: () -> Unit,
     onCallClick: () -> Unit,
 ) {
@@ -246,19 +242,12 @@ private fun DoctorCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                DoctorAvatar(
-                    photoUrl = doctor.photoUrl,
-                    name = doctor.name,
-                    size = 76.dp,
-                )
+                DoctorAvatar(photoUrl = doctor.photoUrl, name = doctor.name, size = 76.dp)
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MintContainer,
-                    ) {
+                    Surface(shape = RoundedCornerShape(50), color = MintContainer) {
                         Text(
                             text = doctor.specialty,
                             style = MaterialTheme.typography.labelSmall,
@@ -290,12 +279,7 @@ private fun DoctorCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Apartment,
-                        contentDescription = null,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Rounded.Apartment, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
                     Text(
                         text = doctor.hospital,
                         style = MaterialTheme.typography.bodySmall,
@@ -304,16 +288,24 @@ private fun DoctorCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (doctor.chamber.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.Rounded.MeetingRoom, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "চেম্বার: ${doctor.chamber}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Schedule,
-                        contentDescription = null,
-                        tint = EmeraldPrimary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
                     Text(
                         text = doctor.scheduleTime,
                         style = MaterialTheme.typography.bodySmall,
@@ -343,23 +335,20 @@ private fun DoctorCard(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = onCallClick,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, EmeraldPrimary),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .testTag("call_doctor_${doctor.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Phone,
-                            contentDescription = null,
-                            tint = EmeraldPrimary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("কল করুন", color = EmeraldPrimary, style = MaterialTheme.typography.labelLarge)
+                    if (showCallButton) {
+                        OutlinedButton(
+                            onClick = onCallClick,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, EmeraldPrimary),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("call_doctor_${doctor.id}"),
+                        ) {
+                            Icon(Icons.Rounded.Phone, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("কল করুন", color = EmeraldPrimary, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                     Button(
                         onClick = onBookClick,
@@ -370,11 +359,7 @@ private fun DoctorCard(
                             .height(48.dp)
                             .testTag("book_doctor_${doctor.id}"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CalendarMonth,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("সিরিয়াল দিন", style = MaterialTheme.typography.labelLarge)
                     }
