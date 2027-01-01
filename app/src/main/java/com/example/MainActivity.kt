@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.GoogleSignInGateScreen
 import com.example.data.attemptAutoSignIn
+import com.example.data.safeFirebaseAuth
 import com.example.data.signInWithGoogleInteractive
 import com.example.data.signOutUser
 import com.example.ui.theme.EmeraldPrimary
@@ -67,9 +68,7 @@ import com.example.ui.user.ProfileScreen
 import com.example.ui.user.SerialBookingSheet
 import com.example.ui.user.UserTab
 import com.example.ui.user.UserViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -87,21 +86,36 @@ class MainActivity : ComponentActivity() {
             NoakhaliHealthTheme {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
-                var currentUid by remember { mutableStateOf(Firebase.auth.currentUser?.uid) }
-                var checkingAutoSignIn by remember { mutableStateOf(currentUid == null) }
+                val firebaseAuth = remember(context) { safeFirebaseAuth(context) }
+                var currentUid by remember {
+                    mutableStateOf(runCatching { firebaseAuth?.currentUser?.uid }.getOrNull())
+                }
+                var checkingAutoSignIn by remember {
+                    mutableStateOf(firebaseAuth != null && currentUid == null)
+                }
                 var signInLoading by remember { mutableStateOf(false) }
-                var signInError by remember { mutableStateOf<String?>(null) }
+                var signInError by remember {
+                    mutableStateOf<String?>(
+                        if (firebaseAuth == null) {
+                            "অনলাইন Firebase কনফিগারেশন পাওয়া যায়নি। APK বিল্ডে app/google-services.json যুক্ত করুন।"
+                        } else {
+                            null
+                        }
+                    )
+                }
 
-                DisposableEffect(Unit) {
+                DisposableEffect(firebaseAuth) {
                     val listener = FirebaseAuth.AuthStateListener { auth ->
                         currentUid = auth.currentUser?.uid
                     }
-                    Firebase.auth.addAuthStateListener(listener)
-                    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+                    runCatching { firebaseAuth?.addAuthStateListener(listener) }
+                    onDispose {
+                        runCatching { firebaseAuth?.removeAuthStateListener(listener) }
+                    }
                 }
 
-                LaunchedEffect(Unit) {
-                    if (currentUid == null) {
+                LaunchedEffect(firebaseAuth) {
+                    if (firebaseAuth != null && currentUid == null) {
                         attemptAutoSignIn(context)
                     }
                     checkingAutoSignIn = false

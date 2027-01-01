@@ -48,6 +48,14 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Verify google-services.json
+        run: |
+          if [ -f app/google-services.json ]; then
+            echo "Found app/google-services.json"
+          else
+            echo "::warning::app/google-services.json is missing! The APK will launch without crashing, but Firebase cloud sync and Google Sign-In require app/google-services.json."
+          fi
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
 

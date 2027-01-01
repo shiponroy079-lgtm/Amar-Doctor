@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.GoogleSignInGateScreen
+import com.example.data.safeFirebaseAuth
 import com.example.data.signInWithGoogleInteractive
 import com.example.data.signOutUser
 import com.example.ui.admin.AdminBannersTab
@@ -68,9 +69,7 @@ import com.example.ui.components.AppLogoBadge
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.NoakhaliHealthTheme
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
 class AdminActivity : ComponentActivity() {
@@ -88,26 +87,39 @@ class AdminActivity : ComponentActivity() {
             NoakhaliHealthTheme {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
-                var currentUid by remember { mutableStateOf(Firebase.auth.currentUser?.uid) }
+                val firebaseAuth = remember(context) { safeFirebaseAuth(context) }
+                var currentUid by remember {
+                    mutableStateOf(runCatching { firebaseAuth?.currentUser?.uid }.getOrNull())
+                }
                 var checkingAdmin by remember { mutableStateOf(false) }
                 var isAdminAccount by remember { mutableStateOf(false) }
                 var signInLoading by remember { mutableStateOf(false) }
-                var signInError by remember { mutableStateOf<String?>(null) }
+                var signInError by remember {
+                    mutableStateOf<String?>(
+                        if (firebaseAuth == null) {
+                            "অনলাইন Firebase কনফিগারেশন পাওয়া যায়নি। APK বিল্ডে app/google-services.json যুক্ত করুন।"
+                        } else {
+                            null
+                        }
+                    )
+                }
 
-                DisposableEffect(Unit) {
+                DisposableEffect(firebaseAuth) {
                     val listener = FirebaseAuth.AuthStateListener { auth ->
                         currentUid = auth.currentUser?.uid
                     }
-                    Firebase.auth.addAuthStateListener(listener)
-                    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+                    runCatching { firebaseAuth?.addAuthStateListener(listener) }
+                    onDispose {
+                        runCatching { firebaseAuth?.removeAuthStateListener(listener) }
+                    }
                 }
 
-                LaunchedEffect(currentUid) {
-                    if (currentUid != null) {
+                LaunchedEffect(currentUid, firebaseAuth) {
+                    if (firebaseAuth != null && currentUid != null) {
                         checkingAdmin = true
                         isAdminAccount = app.repository.isCurrentUserAdmin()
                         if (!isAdminAccount) {
-                            val email = Firebase.auth.currentUser?.email.orEmpty()
+                            val email = runCatching { firebaseAuth.currentUser?.email.orEmpty() }.getOrDefault("")
                             signInError = "এই অ্যাকাউন্টটি ($email) অ্যাডমিন হিসেবে অনুমোদিত নয়। অনুগ্রহ করে অ্যাডমিন Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন।"
                         } else {
                             signInError = null

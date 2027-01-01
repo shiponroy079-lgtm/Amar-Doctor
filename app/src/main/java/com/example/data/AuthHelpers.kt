@@ -58,17 +58,40 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val AUTO_SIGN_IN_TIMEOUT_MS = 5000L
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+fun isFirebaseInitialized(context: Context): Boolean {
+    return try {
+        FirebaseApp.getApps(context.applicationContext).isNotEmpty()
+    } catch (_: Throwable) {
+        false
+    }
+}
+
+fun safeFirebaseAuth(context: Context): FirebaseAuth? {
+    if (!isFirebaseInitialized(context)) return null
+    return try {
+        Firebase.auth
+    } catch (t: Throwable) {
+        Log.w("AuthHelper", "FirebaseAuth unavailable: ${t.message}")
+        null
+    }
 }
 
 private fun resolveWebClientId(context: Context): String? {
@@ -78,48 +101,55 @@ private fun resolveWebClientId(context: Context): String? {
 }
 
 suspend fun attemptAutoSignIn(context: Context): Boolean {
-    if (Firebase.auth.currentUser != null) return true
+    val auth = safeFirebaseAuth(context) ?: return false
+    if (runCatching { auth.currentUser }.getOrNull() != null) return true
     val activity = context.findActivity() ?: return false
     val serverClientId = resolveWebClientId(context)
     if (serverClientId.isNullOrBlank()) return false
 
-    val credentialManager = CredentialManager.create(context)
-    val autoOption = GetGoogleIdOption.Builder()
-        .setServerClientId(serverClientId)
-        .setFilterByAuthorizedAccounts(true)
-        .setAutoSelectEnabled(true)
-        .build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(autoOption)
-        .build()
-
     return try {
-        val result = credentialManager.getCredential(activity, request)
-        val credential = result.credential
-        if (credential is CustomCredential &&
-            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-        ) {
-            val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-            Firebase.auth.signInWithCredential(
-                GoogleAuthProvider.getCredential(googleIdToken, null)
-            ).await()
-            true
-        } else {
-            false
-        }
+        withTimeoutOrNull(AUTO_SIGN_IN_TIMEOUT_MS) {
+            val credentialManager = CredentialManager.create(context)
+            val autoOption = GetGoogleIdOption.Builder()
+                .setServerClientId(serverClientId)
+                .setFilterByAuthorizedAccounts(true)
+                .setAutoSelectEnabled(true)
+                .build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(autoOption)
+                .build()
+
+            val result = credentialManager.getCredential(activity, request)
+            val credential = result.credential
+            if (credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(googleIdToken, null)
+                ).await()
+                true
+            } else {
+                false
+            }
+        } ?: false
     } catch (_: NoCredentialException) {
         false
     } catch (_: GetCredentialCancellationException) {
         false
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
-        Log.w("AuthHelper", "Auto sign-in skipped: ${e.message}")
+    } catch (t: Throwable) {
+        Log.w("AuthHelper", "Auto sign-in skipped: ${t.message}")
         false
     }
 }
 
 suspend fun signInWithGoogleInteractive(context: Context): Result<String> {
+    val auth = safeFirebaseAuth(context)
+        ?: return Result.failure(
+            IllegalStateException("অনলাইন ডেটাবেস কনফিগারেশন পাওয়া যায়নি (google-services.json অনুপস্থিত)")
+        )
     val activity = context.findActivity()
         ?: return Result.failure(IllegalStateException("অ্যাক্টিভিটি পাওয়া যায়নি"))
     val serverClientId = resolveWebClientId(context)
@@ -127,20 +157,20 @@ suspend fun signInWithGoogleInteractive(context: Context): Result<String> {
         return Result.failure(IllegalStateException("Google Sign-In কনফিগারেশন পাওয়া যায়নি"))
     }
 
-    val credentialManager = CredentialManager.create(context)
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
-    val request = GetCredentialRequest.Builder()
-        .addCredentialOption(signInOption)
-        .build()
-
     return try {
+        val credentialManager = CredentialManager.create(context)
+        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(signInOption)
+            .build()
+
         val result = credentialManager.getCredential(activity, request)
         val credential = result.credential
         if (credential is CustomCredential &&
             credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
         ) {
             val googleIdToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-            val authResult = Firebase.auth.signInWithCredential(
+            val authResult = auth.signInWithCredential(
                 GoogleAuthProvider.getCredential(googleIdToken, null)
             ).await()
             val uid = authResult.user?.uid
@@ -156,9 +186,9 @@ suspend fun signInWithGoogleInteractive(context: Context): Result<String> {
         Result.failure(IllegalStateException("Google সাইন ইনে সমস্যা হয়েছে: ${e.localizedMessage}"))
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
-        Log.e("AuthHelper", "Firebase auth error", e)
-        Result.failure(IllegalStateException("লগইন করা যায়নি: ${e.localizedMessage}"))
+    } catch (t: Throwable) {
+        Log.e("AuthHelper", "Firebase auth error", t)
+        Result.failure(IllegalStateException("লগইন করা যায়নি: ${t.localizedMessage ?: "ইন্টারনেট সংযোগ পরীক্ষা করুন"}"))
     }
 }
 
@@ -166,10 +196,10 @@ suspend fun signOutUser(context: Context) {
     withContext(NonCancellable) {
         try {
             CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-        } catch (e: Exception) {
-            Log.w("AuthHelper", "clearCredentialState warning: ${e.message}")
+        } catch (t: Throwable) {
+            Log.w("AuthHelper", "clearCredentialState warning: ${t.message}")
         } finally {
-            Firebase.auth.signOut()
+            runCatching { safeFirebaseAuth(context)?.signOut() }
         }
     }
 }

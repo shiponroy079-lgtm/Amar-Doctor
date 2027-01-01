@@ -15,8 +15,12 @@ import kotlinx.coroutines.tasks.await
 
 private const val DEFAULT_ADMIN_PASSWORD = "admin123"
 private const val ADMIN_BOOTSTRAP_EMAIL = "shiponroy079@gmail.com"
+private const val DB_UNAVAILABLE_MSG = "অনলাইন ডেটাবেস সংযুক্ত নেই। অনুগ্রহ করে ইন্টারনেট ও Firebase কনফিগারেশন পরীক্ষা করুন।"
 
-class FirestoreRepository(private val db: FirebaseFirestore) {
+class FirestoreRepository(private val db: FirebaseFirestore?) {
+
+    private fun requireDb(): FirebaseFirestore =
+        db ?: throw IllegalStateException(DB_UNAVAILABLE_MSG)
 
     // Safe numeric conversion for Firestore snapshot fields
     private fun DocumentSnapshot.intField(name: String, default: Int = 0): Int =
@@ -167,236 +171,341 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
     // ---- Real-time Flow listeners ----
 
     fun observePublicSettings(): Flow<PublicSettingsRecord> = callbackFlow {
-        val reg = db.collection("public_settings").document("app")
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.GET, "public_settings/app")
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(PublicSettingsRecord())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("public_settings").document("app")
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.GET, "public_settings/app")
+                        return@addSnapshotListener
+                    }
+                    if (snap != null) {
+                        trySend(docToPublicSettings(snap))
+                    }
                 }
-                if (snap != null) {
-                    trySend(docToPublicSettings(snap))
-                }
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeActiveDoctors(): Flow<List<DoctorRecord>> = callbackFlow {
-        val reg = db.collection("doctors")
-            .whereEqualTo("active", true)
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "doctors")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("doctors")
+                .whereEqualTo("active", true)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "doctors")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToDoctor)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToDoctor)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeAllDoctors(): Flow<List<DoctorRecord>> = callbackFlow {
-        val reg = db.collection("doctors")
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "doctors")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("doctors")
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "doctors")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToDoctor)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToDoctor)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeActiveHospitals(): Flow<List<HospitalRecord>> = callbackFlow {
-        val reg = db.collection("hospitals")
-            .whereEqualTo("active", true)
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "hospitals")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("hospitals")
+                .whereEqualTo("active", true)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "hospitals")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    trySend(snap.toListSorted(::docToHospital) { it.name })
                 }
-                trySend(snap.toListSorted(::docToHospital) { it.name })
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeAllHospitals(): Flow<List<HospitalRecord>> = callbackFlow {
-        val reg = db.collection("hospitals")
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "hospitals")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("hospitals")
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "hospitals")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    trySend(snap.toListSorted(::docToHospital) { it.name })
                 }
-                trySend(snap.toListSorted(::docToHospital) { it.name })
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeActiveBanners(): Flow<List<BannerRecord>> = callbackFlow {
-        val reg = db.collection("banners")
-            .whereEqualTo("active", true)
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "banners")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("banners")
+                .whereEqualTo("active", true)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "banners")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToBanner)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToBanner)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeAllBanners(): Flow<List<BannerRecord>> = callbackFlow {
-        val reg = db.collection("banners")
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "banners")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("banners")
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "banners")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToBanner)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToBanner)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeActiveSpecialties(): Flow<List<SpecialtyRecord>> = callbackFlow {
-        val reg = db.collection("specialties")
-            .whereEqualTo("active", true)
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "specialties")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("specialties")
+                .whereEqualTo("active", true)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "specialties")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToSpecialty)
+                        .sortedWith(compareBy({ it.sortOrder }, { it.name }))
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToSpecialty)
-                    .sortedWith(compareBy({ it.sortOrder }, { it.name }))
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeAllSpecialties(): Flow<List<SpecialtyRecord>> = callbackFlow {
-        val reg = db.collection("specialties")
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "specialties")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("specialties")
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "specialties")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToSpecialty)
+                        .sortedWith(compareBy({ it.sortOrder }, { it.name }))
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToSpecialty)
-                    .sortedWith(compareBy({ it.sortOrder }, { it.name }))
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeActiveDiseases(): Flow<List<DiseaseRecord>> = callbackFlow {
-        val reg = db.collection("diseases")
-            .whereEqualTo("active", true)
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "diseases")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("diseases")
+                .whereEqualTo("active", true)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "diseases")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    trySend(snap.toListSorted(::docToDisease) { it.name })
                 }
-                trySend(snap.toListSorted(::docToDisease) { it.name })
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeAllDiseases(): Flow<List<DiseaseRecord>> = callbackFlow {
-        val reg = db.collection("diseases")
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "diseases")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("diseases")
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "diseases")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    trySend(snap.toListSorted(::docToDisease) { it.name })
                 }
-                trySend(snap.toListSorted(::docToDisease) { it.name })
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observePatient(uid: String): Flow<PatientRecord?> = callbackFlow {
-        val reg = db.collection("patients").document(uid)
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.GET, "patients/$uid")
-                    trySend(null)
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(null)
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("patients").document(uid)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.GET, "patients/$uid")
+                        trySend(null)
+                        return@addSnapshotListener
+                    }
+                    if (snap != null && snap.exists()) {
+                        trySend(docToPatient(snap))
+                    } else {
+                        trySend(null)
+                    }
                 }
-                if (snap != null && snap.exists()) {
-                    trySend(docToPatient(snap))
-                } else {
-                    trySend(null)
-                }
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeAllPatients(): Flow<List<PatientRecord>> = callbackFlow {
-        val reg = db.collection("patients")
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "patients")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("patients")
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "patients")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToPatient)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToPatient)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeUserBookings(uid: String): Flow<List<BookingRecord>> = callbackFlow {
-        val reg = db.collection("bookings")
-            .whereEqualTo("userId", uid)
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "bookings")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("bookings")
+                .whereEqualTo("userId", uid)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "bookings")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToBooking)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToBooking)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     fun observeAllBookings(): Flow<List<BookingRecord>> = callbackFlow {
-        val reg = db.collection("bookings")
-            .addSnapshotListener { snap, error ->
-                if (error != null) {
-                    handleFirestoreError(error, OperationType.LIST, "bookings")
-                    trySend(emptyList())
-                    return@addSnapshotListener
+        val database = db ?: run {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val reg = runCatching {
+            database.collection("bookings")
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, "bookings")
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+                    val list = snap?.documents.orEmpty()
+                        .map(::docToBooking)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    trySend(list)
                 }
-                val list = snap?.documents.orEmpty()
-                    .map(::docToBooking)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                trySend(list)
-            }
-        awaitClose { reg.remove() }
+        }.getOrNull()
+        awaitClose { reg?.remove() }
     }
 
     private fun <T, R : Comparable<R>> QuerySnapshot?.toListSorted(
@@ -407,12 +516,13 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
     // ---- Admin role verification ----
 
     suspend fun isCurrentUserAdmin(): Boolean {
-        val user = Firebase.auth.currentUser ?: return false
+        val database = db ?: return false
+        val user = runCatching { Firebase.auth.currentUser }.getOrNull() ?: return false
         if (user.email == ADMIN_BOOTSTRAP_EMAIL && user.isEmailVerified) {
             return true
         }
         return try {
-            val doc = db.collection("admins").document(user.uid).get().await()
+            val doc = database.collection("admins").document(user.uid).get().await()
             doc.exists()
         } catch (_: Exception) {
             false
@@ -420,7 +530,8 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun verifyAdminPassword(plain: String): Result<Boolean> = runCatching {
-        val doc = db.collection("private_settings").document("admin").get().await()
+        val database = requireDb()
+        val doc = database.collection("private_settings").document("admin").get().await()
         val storedHash = doc.getString("adminPasswordHash").orEmpty()
         val effectiveHash = storedHash.ifBlank { SecurityUtils.sha256(DEFAULT_ADMIN_PASSWORD) }
         SecurityUtils.sha256(plain) == effectiveHash
@@ -428,7 +539,7 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
 
     suspend fun updateAdminPassword(newPlain: String): Result<Unit> {
         return try {
-            db.collection("private_settings").document("admin").set(
+            requireDb().collection("private_settings").document("admin").set(
                 hashMapOf(
                     "adminPasswordHash" to SecurityUtils.sha256(newPlain),
                     "updatedAt" to FieldValue.serverTimestamp(),
@@ -455,8 +566,8 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
         address: String,
         purpose: String,
     ): Result<Unit> {
-        val ref = db.collection("patients").document(uid)
         return try {
+            val ref = requireDb().collection("patients").document(uid)
             val existing = ref.get().await()
             val payload = hashMapOf<String, Any>(
                 "userId" to uid,
@@ -482,7 +593,7 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
 
     suspend fun setPatientBlocked(uid: String, blocked: Boolean): Result<Unit> {
         return try {
-            db.collection("patients").document(uid).update(
+            requireDb().collection("patients").document(uid).update(
                 mapOf(
                     "blocked" to blocked,
                     "updatedAt" to FieldValue.serverTimestamp(),
@@ -507,8 +618,9 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
         transactionId: String,
     ): Result<String> {
         return try {
-            val counterRef = db.collection("counters").document("bookings")
-            val nextSerial = db.runTransaction { tx ->
+            val database = requireDb()
+            val counterRef = database.collection("counters").document("bookings")
+            val nextSerial = database.runTransaction { tx ->
                 val snap = tx.get(counterRef)
                 val next = if (snap.exists()) {
                     ((snap.get("lastNumber") as? Number)?.toLong() ?: 0L) + 1L
@@ -525,7 +637,7 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
 
             val serialNumber = "SL-${nextSerial.toString().padStart(3, '0')}"
             val effectiveCommission = if (doctor.commission > 0) doctor.commission else defaultCommission
-            val bookingRef = db.collection("bookings").document()
+            val bookingRef = database.collection("bookings").document()
             val payload = hashMapOf<String, Any>(
                 "userId" to uid,
                 "serialNumber" to serialNumber,
@@ -555,7 +667,7 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
 
     suspend fun updateBookingStatus(bookingId: String, status: String): Result<Unit> {
         return try {
-            db.collection("bookings").document(bookingId).update(
+            requireDb().collection("bookings").document(bookingId).update(
                 mapOf(
                     "status" to status,
                     "updatedAt" to FieldValue.serverTimestamp(),
@@ -569,7 +681,7 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
 
     suspend fun deleteBooking(bookingId: String): Result<Unit> {
         return try {
-            db.collection("bookings").document(bookingId).delete().await()
+            requireDb().collection("bookings").document(bookingId).delete().await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(Exception(handleFirestoreError(e, OperationType.DELETE, "bookings/$bookingId")))
@@ -580,8 +692,9 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
 
     suspend fun saveDoctor(doctor: DoctorRecord): Result<Unit> {
         val isNew = doctor.id.isBlank()
-        val ref = if (isNew) db.collection("doctors").document() else db.collection("doctors").document(doctor.id)
         return try {
+            val database = requireDb()
+            val ref = if (isNew) database.collection("doctors").document() else database.collection("doctors").document(doctor.id)
             val existingCreatedAt = if (!isNew) {
                 ref.get().await().getTimestamp("createdAt")
             } else {
@@ -609,20 +722,21 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
             ref.set(payload).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "doctors/${ref.id}")))
+            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "doctors/${doctor.id}")))
         }
     }
 
     suspend fun deleteDoctor(doctorId: String): Result<Unit> = runCatchingFirestore("doctors/$doctorId", OperationType.DELETE) {
-        db.collection("doctors").document(doctorId).delete().await()
+        requireDb().collection("doctors").document(doctorId).delete().await()
     }
 
     // ---- Hospitals CRUD ----
 
     suspend fun saveHospital(hospital: HospitalRecord): Result<Unit> {
         val isNew = hospital.id.isBlank()
-        val ref = if (isNew) db.collection("hospitals").document() else db.collection("hospitals").document(hospital.id)
         return try {
+            val database = requireDb()
+            val ref = if (isNew) database.collection("hospitals").document() else database.collection("hospitals").document(hospital.id)
             val existingCreatedAt = if (!isNew) ref.get().await().getTimestamp("createdAt") else null
             ref.set(
                 hashMapOf<String, Any>(
@@ -636,20 +750,21 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
             ).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "hospitals/${ref.id}")))
+            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "hospitals/${hospital.id}")))
         }
     }
 
     suspend fun deleteHospital(id: String): Result<Unit> = runCatchingFirestore("hospitals/$id", OperationType.DELETE) {
-        db.collection("hospitals").document(id).delete().await()
+        requireDb().collection("hospitals").document(id).delete().await()
     }
 
     // ---- Banners CRUD ----
 
     suspend fun saveBanner(banner: BannerRecord): Result<Unit> {
         val isNew = banner.id.isBlank()
-        val ref = if (isNew) db.collection("banners").document() else db.collection("banners").document(banner.id)
         return try {
+            val database = requireDb()
+            val ref = if (isNew) database.collection("banners").document() else database.collection("banners").document(banner.id)
             val existingCreatedAt = if (!isNew) ref.get().await().getTimestamp("createdAt") else null
             ref.set(
                 hashMapOf<String, Any>(
@@ -663,20 +778,21 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
             ).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "banners/${ref.id}")))
+            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "banners/${banner.id}")))
         }
     }
 
     suspend fun deleteBanner(id: String): Result<Unit> = runCatchingFirestore("banners/$id", OperationType.DELETE) {
-        db.collection("banners").document(id).delete().await()
+        requireDb().collection("banners").document(id).delete().await()
     }
 
     // ---- Specialties CRUD ----
 
     suspend fun saveSpecialty(specialty: SpecialtyRecord): Result<Unit> {
         val isNew = specialty.id.isBlank()
-        val ref = if (isNew) db.collection("specialties").document() else db.collection("specialties").document(specialty.id)
         return try {
+            val database = requireDb()
+            val ref = if (isNew) database.collection("specialties").document() else database.collection("specialties").document(specialty.id)
             val existingCreatedAt = if (!isNew) ref.get().await().getTimestamp("createdAt") else null
             ref.set(
                 hashMapOf<String, Any>(
@@ -692,20 +808,21 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
             ).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "specialties/${ref.id}")))
+            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "specialties/${specialty.id}")))
         }
     }
 
     suspend fun deleteSpecialty(id: String): Result<Unit> = runCatchingFirestore("specialties/$id", OperationType.DELETE) {
-        db.collection("specialties").document(id).delete().await()
+        requireDb().collection("specialties").document(id).delete().await()
     }
 
     // ---- Diseases CRUD ----
 
     suspend fun saveDisease(disease: DiseaseRecord): Result<Unit> {
         val isNew = disease.id.isBlank()
-        val ref = if (isNew) db.collection("diseases").document() else db.collection("diseases").document(disease.id)
         return try {
+            val database = requireDb()
+            val ref = if (isNew) database.collection("diseases").document() else database.collection("diseases").document(disease.id)
             val existingCreatedAt = if (!isNew) ref.get().await().getTimestamp("createdAt") else null
             ref.set(
                 hashMapOf<String, Any>(
@@ -721,19 +838,19 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
             ).await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "diseases/${ref.id}")))
+            Result.failure(Exception(handleFirestoreError(e, OperationType.WRITE, "diseases/${disease.id}")))
         }
     }
 
     suspend fun deleteDisease(id: String): Result<Unit> = runCatchingFirestore("diseases/$id", OperationType.DELETE) {
-        db.collection("diseases").document(id).delete().await()
+        requireDb().collection("diseases").document(id).delete().await()
     }
 
     // ---- Public Settings ----
 
     suspend fun savePublicSettings(settings: PublicSettingsRecord): Result<Unit> {
         return try {
-            db.collection("public_settings").document("app").set(
+            requireDb().collection("public_settings").document("app").set(
                 hashMapOf<String, Any>(
                     "appName" to settings.appName.trim().ifBlank { "নোয়াখালী স্বাস্থ্যসেবা" },
                     "appLogoUrl" to settings.appLogoUrl.trim(),
