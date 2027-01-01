@@ -56,13 +56,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.data.BookingEntity
-import com.example.data.DoctorEntity
+import com.example.data.BookingRecord
+import com.example.data.DoctorRecord
 import com.example.data.FormatUtils
 import com.example.data.HealthcareCatalog
-import com.example.data.PatientEntity
+import com.example.data.PatientRecord
 import com.example.data.PaymentMethod
-import com.example.data.SettingsEntity
+import com.example.data.PublicSettingsRecord
 import com.example.ui.components.DoctorAvatar
 import com.example.ui.components.HealthDropdownField
 import com.example.ui.components.HealthTextField
@@ -78,19 +78,20 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PatientRegistrationSheet(
-    existingPatient: PatientEntity?,
+    existingPatient: PatientRecord?,
     onDismiss: () -> Unit,
-    onSave: (PatientEntity) -> Unit,
+    onSave: (PatientRecord) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(existingPatient?.name ?: "") }
     var mobile by remember { mutableStateOf(existingPatient?.mobile ?: "") }
     var nid by remember { mutableStateOf(existingPatient?.nid ?: "") }
-    var ageText by remember { mutableStateOf(existingPatient?.age?.toString() ?: "") }
-    var gender by remember { mutableStateOf(existingPatient?.gender ?: "পুরুষ") }
-    var district by remember { mutableStateOf(existingPatient?.district ?: "নোয়াখালী") }
-    var upazila by remember { mutableStateOf(existingPatient?.upazila ?: HealthcareCatalog.noakhaliUpazilas.first()) }
+    var ageText by remember { mutableStateOf(existingPatient?.age?.takeIf { it > 0 }?.toString() ?: "") }
+    var gender by remember { mutableStateOf(existingPatient?.gender?.ifBlank { "পুরুষ" } ?: "পুরুষ") }
+    var district by remember { mutableStateOf(existingPatient?.district?.ifBlank { "নোয়াখালী" } ?: "নোয়াখালী") }
+    var upazila by remember { mutableStateOf(existingPatient?.upazila?.ifBlank { HealthcareCatalog.noakhaliUpazilas.first() } ?: HealthcareCatalog.noakhaliUpazilas.first()) }
     var address by remember { mutableStateOf(existingPatient?.address ?: "") }
+    var purpose by remember { mutableStateOf(existingPatient?.purpose ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
@@ -141,7 +142,16 @@ fun PatientRegistrationSheet(
             }
             HealthTextField(district, { district = it }, "জেলা", "নোয়াখালী")
             HealthDropdownField("উপজেলা", upazila, HealthcareCatalog.noakhaliUpazilas, { upazila = it })
-            HealthTextField(address, { address = it; errorMsg = null }, "বিস্তারিত ঠিকানা *", "গ্রাম/মহল্লা, রোড, পোস্ট অফিস", singleLine = false, maxLines = 2, modifier = Modifier.testTag("reg_address_input"))
+            HealthTextField(address, { address = it; errorMsg = null }, "বিস্তারিত ঠিকানা", "গ্রাম/মহল্লা, রোড, পোস্ট অফিস", singleLine = false, maxLines = 2, modifier = Modifier.testTag("reg_address_input"))
+            HealthTextField(
+                value = purpose,
+                onValueChange = { purpose = it; errorMsg = null },
+                label = "কিসের জন্য অ্যাকাউন্ট / কী সমস্যার জন্য ডাক্তার দেখাতে চান *",
+                placeholder = "যেমন: দীর্ঘদিনের জ্বর, গ্যাস্ট্রিক বা নিয়মিত চেকআপ",
+                singleLine = false,
+                maxLines = 3,
+                modifier = Modifier.testTag("reg_purpose_input"),
+            )
 
             errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
@@ -149,14 +159,15 @@ fun PatientRegistrationSheet(
                 onClick = {
                     val age = ageText.toIntOrNull()
                     when {
-                        name.isBlank() -> errorMsg = "অনুগ্রহ করে রোগীর নাম লিখুন"
+                        name.trim().length < 2 -> errorMsg = "অনুগ্রহ করে রোগীর নাম লিখুন"
                         mobile.trim().length < 10 -> errorMsg = "সঠিক মোবাইল নম্বর দিন"
-                        nid.isBlank() -> errorMsg = "NID বা জন্মনিবন্ধন নম্বর দিন"
-                        age == null || age !in 1..120 -> errorMsg = "সঠিক বয়স লিখুন (১–১২০)"
-                        address.isBlank() -> errorMsg = "বিস্তারিত ঠিকানা লিখুন"
+                        nid.trim().length < 10 -> errorMsg = "NID বা জন্মনিবন্ধন নম্বর দিন (কমপক্ষে ১০ সংখ্যা)"
+                        age == null || age !in 1..130 -> errorMsg = "সঠিক বয়স লিখুন (১–১৩০)"
+                        purpose.isBlank() -> errorMsg = "কিসের জন্য অ্যাকাউন্ট করছেন তা লিখুন"
                         else -> onSave(
-                            PatientEntity(
-                                id = existingPatient?.id ?: 0,
+                            PatientRecord(
+                                id = existingPatient?.id.orEmpty(),
+                                userId = existingPatient?.userId.orEmpty(),
                                 name = name.trim(),
                                 mobile = mobile.trim(),
                                 nid = nid.trim(),
@@ -165,7 +176,8 @@ fun PatientRegistrationSheet(
                                 district = district.trim().ifBlank { "নোয়াখালী" },
                                 upazila = upazila,
                                 address = address.trim(),
-                                isBlocked = existingPatient?.isBlocked ?: false,
+                                purpose = purpose.trim(),
+                                blocked = existingPatient?.blocked ?: false,
                             ),
                         )
                     }
@@ -183,9 +195,9 @@ fun PatientRegistrationSheet(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SerialBookingSheet(
-    doctor: DoctorEntity,
-    patient: PatientEntity,
-    settings: SettingsEntity,
+    doctor: DoctorRecord,
+    patient: PatientRecord,
+    settings: PublicSettingsRecord,
     onDismiss: () -> Unit,
     onConfirm: (date: String, description: String, paymentMethod: String, trxId: String) -> Unit,
 ) {
@@ -396,7 +408,7 @@ fun SerialBookingSheet(
             errorMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 
             Button(
-                enabled = enabledMethods.isNotEmpty() && !patient.isBlocked,
+                enabled = enabledMethods.isNotEmpty() && !patient.blocked,
                 onClick = {
                     when {
                         selectedPayment.isBlank() -> errorMsg = "একটি পেমেন্ট মাধ্যম নির্বাচন করুন"
@@ -424,7 +436,7 @@ fun SerialBookingSheet(
 
 @Composable
 fun BookingConfirmationDialog(
-    booking: BookingEntity,
+    booking: BookingRecord,
     onViewMySerials: () -> Unit,
     onDismiss: () -> Unit,
 ) {

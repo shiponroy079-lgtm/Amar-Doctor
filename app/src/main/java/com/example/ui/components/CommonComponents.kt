@@ -42,10 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
@@ -54,9 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.data.BookingStatus
 import com.example.data.HealthcareCatalog
+import com.example.data.ImageUtils
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.AccentBlueBg
 import com.example.ui.theme.EmeraldPrimary
@@ -76,30 +75,48 @@ fun AppLogoBadge(
     size: Dp = 48.dp,
     modifier: Modifier = Modifier,
 ) {
-    if (logoUrl.isNotBlank()) {
-        AsyncImage(
-            model = logoUrl.trim(),
-            contentDescription = appName,
-            contentScale = ContentScale.Crop,
-            modifier = modifier
-                .size(size)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.2f)),
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .size(size)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MedicalServices,
+    val trimmed = logoUrl.trim()
+    val dataBitmap = remember(trimmed) {
+        if (ImageUtils.isDataUrl(trimmed)) ImageUtils.decodeDataUrl(trimmed) else null
+    }
+    when {
+        dataBitmap != null -> {
+            androidx.compose.foundation.Image(
+                bitmap = dataBitmap.asImageBitmap(),
                 contentDescription = appName,
-                tint = Color.White,
-                modifier = Modifier.size(size * 0.54f),
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.2f)),
             )
+        }
+        trimmed.isNotBlank() && !ImageUtils.isDataUrl(trimmed) -> {
+            AsyncImage(
+                model = trimmed,
+                contentDescription = appName,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.2f)),
+            )
+        }
+        else -> {
+            Box(
+                modifier = modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MedicalServices,
+                    contentDescription = appName,
+                    tint = Color.White,
+                    modifier = Modifier.size(size * 0.54f),
+                )
+            }
         }
     }
 }
@@ -108,41 +125,87 @@ fun AppLogoBadge(
 fun DoctorAvatar(
     photoUrl: String,
     name: String,
-    size: Dp = 68.dp,
+    size: Dp = 64.dp,
     modifier: Modifier = Modifier,
 ) {
-    val fallbackRes = remember(name) {
-        val isLikelyFemale = name.contains("ফারজানা") ||
-            name.contains("নাসরিন") ||
-            name.contains("ফাতেমা") ||
-            name.contains("আয়েশা") ||
-            name.contains("সুলতানা") ||
-            name.contains("ইয়াসমিন") ||
-            name.contains("নুসরাত") ||
-            name.contains("শারমিন")
-        if (isLikelyFemale) R.drawable.img_doctor_female else R.drawable.img_doctor_male
+    val trimmed = photoUrl.trim()
+    val dataBitmap = remember(trimmed) {
+        if (ImageUtils.isDataUrl(trimmed)) ImageUtils.decodeDataUrl(trimmed) else null
     }
-    val model = remember(photoUrl, fallbackRes) {
-        HealthcareCatalog.resolveImageModel(photoUrl, fallbackRes)
-    }
-    val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(fallbackRes)
-    } else {
-        null
-    }
+    val initial = remember(name) { HealthcareCatalog.doctorInitial(name) }
+    val (fgColor, bgColor) = remember(name) { HealthcareCatalog.avatarPalette(name) }
 
-    AsyncImage(
-        model = model,
-        contentDescription = name,
-        placeholder = previewPainter ?: painterResource(fallbackRes),
-        error = painterResource(fallbackRes),
-        contentScale = ContentScale.Crop,
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MintContainer)
-            .border(1.dp, MintBorder, RoundedCornerShape(16.dp)),
-    )
+    when {
+        dataBitmap != null -> {
+            androidx.compose.foundation.Image(
+                bitmap = dataBitmap.asImageBitmap(),
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+                    .size(size)
+                    .clip(CircleShape)
+                    .background(bgColor)
+                    .border(1.5.dp, MintBorder, CircleShape),
+            )
+        }
+        trimmed.isNotBlank() && !ImageUtils.isDataUrl(trimmed) -> {
+            AsyncImage(
+                model = trimmed,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = modifier
+                    .size(size)
+                    .clip(CircleShape)
+                    .background(bgColor)
+                    .border(1.5.dp, MintBorder, CircleShape),
+            )
+        }
+        else -> {
+            Box(
+                modifier = modifier
+                    .size(size)
+                    .clip(CircleShape)
+                    .background(bgColor)
+                    .border(1.5.dp, fgColor.copy(alpha = 0.25f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initial,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = fgColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun RemoteOrDataImage(
+    url: String,
+    contentDescription: String,
+    contentScale: ContentScale = ContentScale.Crop,
+    modifier: Modifier = Modifier,
+) {
+    val trimmed = url.trim()
+    val dataBitmap = remember(trimmed) {
+        if (ImageUtils.isDataUrl(trimmed)) ImageUtils.decodeDataUrl(trimmed) else null
+    }
+    if (dataBitmap != null) {
+        androidx.compose.foundation.Image(
+            bitmap = dataBitmap.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    } else if (trimmed.isNotBlank()) {
+        AsyncImage(
+            model = trimmed,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+        )
+    }
 }
 
 @Composable

@@ -48,7 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.DiseaseEntity
+import com.example.data.DiseaseRecord
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
@@ -58,12 +58,12 @@ import com.example.ui.theme.StatusPendingFg
 
 @Composable
 fun DiseasesScreen(
-    diseases: List<DiseaseEntity>,
+    diseases: List<DiseaseRecord>,
     onFindDoctorBySpecialty: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var query by remember { mutableStateOf("") }
-    var expandedId by remember { mutableStateOf<Int?>(null) }
+    var expandedId by remember { mutableStateOf<String?>(null) }
 
     val filtered = remember(diseases, query) {
         val q = query.trim().lowercase()

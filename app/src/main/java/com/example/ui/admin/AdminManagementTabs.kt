@@ -1,5 +1,9 @@
 package com.example.ui.admin
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -31,11 +36,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -44,47 +51,52 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
-import com.example.R
-import com.example.data.BannerEntity
-import com.example.data.DoctorEntity
+import com.example.data.BannerRecord
+import com.example.data.DoctorRecord
 import com.example.data.FormatUtils
 import com.example.data.HealthcareCatalog
-import com.example.data.HospitalEntity
-import com.example.data.SeedData
-import com.example.data.SpecialtyEntity
+import com.example.data.HospitalRecord
+import com.example.data.ImageUtils
+import com.example.data.SpecialtyRecord
 import com.example.ui.components.ActiveBadge
 import com.example.ui.components.DoctorAvatar
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.HealthDropdownField
 import com.example.ui.components.HealthTextField
+import com.example.ui.components.RemoteOrDataImage
 import com.example.ui.components.SwitchSettingRow
 import com.example.ui.theme.EmeraldDark
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.MintBorder
 import com.example.ui.theme.MintContainer
 import com.example.ui.theme.StatusCancelledFg
+import kotlinx.coroutines.launch
 
 @Composable
 fun AdminDoctorsTab(
-    doctors: List<DoctorEntity>,
-    hospitals: List<HospitalEntity>,
-    specialties: List<SpecialtyEntity>,
-    onSaveDoctor: (DoctorEntity) -> Unit,
-    onToggleDoctor: (DoctorEntity) -> Unit,
-    onDeleteDoctor: (DoctorEntity) -> Unit,
+    doctors: List<DoctorRecord>,
+    hospitals: List<HospitalRecord>,
+    specialties: List<SpecialtyRecord>,
+    defaultCommission: Int,
+    onSaveDoctor: (DoctorRecord) -> Unit,
+    onToggleDoctor: (DoctorRecord) -> Unit,
+    onDeleteDoctor: (DoctorRecord) -> Unit,
 ) {
-    var editingDoctor by remember { mutableStateOf<DoctorEntity?>(null) }
+    var editingDoctor by remember { mutableStateOf<DoctorRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -106,7 +118,12 @@ fun AdminDoctorsTab(
         }
 
         if (doctors.isEmpty()) {
-            item { EmptyStateCard(title = "কোনো ডাক্তার নেই", message = "উপরের বাটনে ক্লিক করে নতুন ডাক্তার যোগ করুন।") }
+            item {
+                EmptyStateCard(
+                    title = "এখনো কোনো ডাক্তার যোগ করা হয়নি",
+                    message = "উপরের বাটনে ক্লিক করে নতুন ডাক্তার যোগ করুন।",
+                )
+            }
         } else {
             items(doctors, key = { it.id }) { doctor ->
                 Card(
@@ -121,15 +138,31 @@ fun AdminDoctorsTab(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            DoctorAvatar(photoUrl = doctor.photoUrl, name = doctor.name, size = 56.dp)
+                            DoctorAvatar(photoUrl = doctor.photoUrl, name = doctor.name, size = 58.dp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(doctor.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
-                                    ActiveBadge(doctor.isActive)
+                                    ActiveBadge(doctor.active)
                                 }
-                                Text("${doctor.specialty} • ${FormatUtils.formatTaka(doctor.fee)}", style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary, fontWeight = FontWeight.SemiBold)
-                                Text(doctor.hospital + if (doctor.chamber.isNotBlank()) " (${doctor.chamber})" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(doctor.scheduleTime, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = "${doctor.specialty} • ফি: ${FormatUtils.formatTaka(doctor.fee)} • কমিশন: ${FormatUtils.formatTaka(doctor.commission)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = EmeraldPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (doctor.bmdcNumber.isNotBlank()) {
+                                    Text("BMDC: ${doctor.bmdcNumber}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(
+                                    listOf(doctor.hospital, doctor.chamber, doctor.upazila).filter { it.isNotBlank() }.joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    listOf(doctor.sittingDays, doctor.scheduleTime).filter { it.isNotBlank() }.joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                         Row(
@@ -139,12 +172,12 @@ fun AdminDoctorsTab(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = if (doctor.isActive) "User Panel-এ দৃশ্যমান" else "User Panel-এ লুকানো",
+                                    text = if (doctor.active) "User Panel-এ দৃশ্যমান" else "User Panel-এ লুকানো",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Switch(
-                                    checked = doctor.isActive,
+                                    checked = doctor.active,
                                     onCheckedChange = { onToggleDoctor(doctor) },
                                     colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = EmeraldPrimary),
                                     modifier = Modifier.testTag("toggle_doctor_${doctor.id}"),
@@ -170,6 +203,7 @@ fun AdminDoctorsTab(
             doctor = editingDoctor,
             hospitals = hospitals,
             specialties = specialties,
+            defaultCommission = defaultCommission,
             onDismiss = { showForm = false },
             onSave = { onSaveDoctor(it); showForm = false },
         )
@@ -179,26 +213,56 @@ fun AdminDoctorsTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DoctorFormSheet(
-    doctor: DoctorEntity?,
-    hospitals: List<HospitalEntity>,
-    specialties: List<SpecialtyEntity>,
+    doctor: DoctorRecord?,
+    hospitals: List<HospitalRecord>,
+    specialties: List<SpecialtyRecord>,
+    defaultCommission: Int,
     onDismiss: () -> Unit,
-    onSave: (DoctorEntity) -> Unit,
+    onSave: (DoctorRecord) -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val specialtyNames = remember(specialties) { specialties.map { it.name }.ifEmpty { listOf("মেডিসিন") } }
+    val specialtyNames = remember(specialties) {
+        specialties.map { it.name }.ifEmpty { HealthcareCatalog.defaultSpecialtyNames }
+    }
 
     var name by remember { mutableStateOf(doctor?.name ?: "") }
     var degree by remember { mutableStateOf(doctor?.degree ?: "") }
-    var specialty by remember { mutableStateOf(doctor?.specialty ?: specialtyNames.first()) }
+    var specialty by remember { mutableStateOf(doctor?.specialty?.ifBlank { specialtyNames.first() } ?: specialtyNames.first()) }
+    var bmdcNumber by remember { mutableStateOf(doctor?.bmdcNumber ?: "") }
     var hospital by remember { mutableStateOf(doctor?.hospital ?: hospitals.firstOrNull()?.name ?: "") }
     var chamber by remember { mutableStateOf(doctor?.chamber ?: "") }
+    var address by remember { mutableStateOf(doctor?.address ?: "") }
+    var upazila by remember { mutableStateOf(doctor?.upazila?.ifBlank { HealthcareCatalog.noakhaliUpazilas.first() } ?: HealthcareCatalog.noakhaliUpazilas.first()) }
+    var sittingDays by remember { mutableStateOf(doctor?.sittingDays ?: "") }
     var schedule by remember { mutableStateOf(doctor?.scheduleTime ?: "") }
-    var feeText by remember { mutableStateOf(doctor?.fee?.toString() ?: "") }
+    var feeText by remember { mutableStateOf(doctor?.fee?.takeIf { it > 0 }?.toString() ?: "") }
+    var commissionText by remember { mutableStateOf((doctor?.commission ?: defaultCommission).toString()) }
     var phone by remember { mutableStateOf(doctor?.phone ?: "") }
     var photoUrl by remember { mutableStateOf(doctor?.photoUrl ?: "") }
-    var isActive by remember { mutableStateOf(doctor?.isActive ?: true) }
+    var active by remember { mutableStateOf(doctor?.active ?: true) }
+    var compressingImage by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            compressingImage = true
+            scope.launch {
+                ImageUtils.compressUriToDataUrl(context, uri)
+                    .onSuccess { encoded ->
+                        photoUrl = encoded
+                        Toast.makeText(context, "ছবি যুক্ত হয়েছে", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure { err ->
+                        Toast.makeText(context, err.message ?: "ছবি প্রক্রিয়া করা যায়নি", Toast.LENGTH_SHORT).show()
+                    }
+                compressingImage = false
+            }
+        }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.White) {
         Column(
@@ -216,14 +280,54 @@ private fun DoctorFormSheet(
                 fontWeight = FontWeight.Bold,
                 color = EmeraldDark,
             )
+
+            // Gallery photo upload with live circular preview
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                DoctorAvatar(photoUrl = photoUrl, name = name.ifBlank { "ডা" }, size = 68.dp)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        enabled = !compressingImage,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MintBorder),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pick_doctor_photo_button"),
+                    ) {
+                        if (compressingImage) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = EmeraldPrimary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("প্রক্রিয়া চলছে...", color = EmeraldPrimary)
+                        } else {
+                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = EmeraldPrimary)
+                            Spacer(Modifier.width(6.dp))
+                            Text("গ্যালারি থেকে ছবি আপলোড", color = EmeraldPrimary)
+                        }
+                    }
+                    if (photoUrl.isNotBlank()) {
+                        androidx.compose.material3.TextButton(onClick = { photoUrl = "" }) {
+                            Text("ছবি সরান", color = StatusCancelledFg, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+
             HealthTextField(name, { name = it; errorMsg = null }, "ডাক্তারের নাম *", "যেমন: ডা. করিম উদ্দিন")
             HealthTextField(degree, { degree = it; errorMsg = null }, "ডিগ্রি *", "এমবিবিএস, এফসিপিএস")
-            HealthDropdownField("বিভাগ", specialty, specialtyNames, { specialty = it })
+            HealthDropdownField("বিভাগ *", specialty, specialtyNames, { specialty = it })
+            HealthTextField(bmdcNumber, { bmdcNumber = it }, "BMDC নম্বর", "যেমন: A-12345")
             if (hospitals.isNotEmpty()) {
                 HealthDropdownField("হাসপাতাল (তালিকা থেকে)", hospital, hospitals.map { it.name }, { hospital = it })
             }
-            HealthTextField(hospital, { hospital = it; errorMsg = null }, "হাসপাতালের নাম *", "হাসপাতাল / ক্লিনিক")
-            HealthTextField(chamber, { chamber = it }, "চেম্বার / রুম নম্বর", "যেমন: রুম ২০৪, ২য় তলা")
+            HealthTextField(hospital, { hospital = it; errorMsg = null }, "চেম্বার / হাসপাতালের নাম *", "হাসপাতাল / ক্লিনিক")
+            HealthTextField(chamber, { chamber = it }, "রুম / ফ্লোর নম্বর", "যেমন: রুম ২০৪, ২য় তলা")
+            HealthTextField(address, { address = it }, "ঠিকানা", "যেমন: হাসপাতাল রোড, মাইজদী")
+            HealthDropdownField("উপজেলা", upazila, HealthcareCatalog.noakhaliUpazilas, { upazila = it })
+            HealthTextField(sittingDays, { sittingDays = it }, "বসার বার", "যেমন: শনি - বৃহঃ")
             HealthTextField(schedule, { schedule = it; errorMsg = null }, "বসার সময় *", "বিকাল ৫:০০ – রাত ৯:০০")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HealthTextField(
@@ -235,38 +339,51 @@ private fun DoctorFormSheet(
                     modifier = Modifier.weight(1f),
                 )
                 HealthTextField(
-                    value = phone,
-                    onValueChange = { phone = it; errorMsg = null },
-                    label = "মোবাইল *",
-                    placeholder = "017XXXXXXXX",
-                    keyboardType = KeyboardType.Phone,
+                    value = commissionText,
+                    onValueChange = { commissionText = it.filter { c -> c.isDigit() }; errorMsg = null },
+                    label = "কমিশন (টাকা)",
+                    placeholder = "50",
+                    keyboardType = KeyboardType.Number,
                     modifier = Modifier.weight(1f),
                 )
             }
-            HealthTextField(photoUrl, { photoUrl = it }, "ছবির লিংক (ঐচ্ছিক)", "https://example.com/doctor.jpg")
-            SwitchSettingRow("ডাক্তার চালু রাখুন", "বন্ধ করলে User Panel-এ দেখা যাবে না", isActive, { isActive = it })
+            HealthTextField(
+                value = phone,
+                onValueChange = { phone = it; errorMsg = null },
+                label = "মোবাইল নম্বর *",
+                placeholder = "017XXXXXXXX",
+                keyboardType = KeyboardType.Phone,
+            )
+            SwitchSettingRow("ডাক্তার চালু রাখুন", "বন্ধ করলে User Panel-এ দেখা যাবে না", active, { active = it })
             errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Button(
+                enabled = !compressingImage,
                 onClick = {
                     val fee = feeText.toIntOrNull()
+                    val commission = commissionText.toIntOrNull() ?: 0
                     when {
-                        name.isBlank() || degree.isBlank() || hospital.isBlank() || schedule.isBlank() || phone.isBlank() -> {
+                        name.isBlank() || degree.isBlank() || hospital.isBlank() || schedule.isBlank() || phone.trim().length < 5 -> {
                             errorMsg = "অনুগ্রহ করে সকল আবশ্যক ঘর পূরণ করুন"
                         }
-                        fee == null || fee <= 0 -> errorMsg = "সঠিক ভিজিটিং ফি দিন"
+                        fee == null || fee < 0 -> errorMsg = "সঠিক ভিজিটিং ফি দিন"
                         else -> onSave(
-                            DoctorEntity(
-                                id = doctor?.id ?: 0,
+                            DoctorRecord(
+                                id = doctor?.id.orEmpty(),
                                 name = name.trim(),
                                 degree = degree.trim(),
                                 specialty = specialty,
+                                bmdcNumber = bmdcNumber.trim(),
                                 hospital = hospital.trim(),
                                 chamber = chamber.trim(),
+                                address = address.trim(),
+                                upazila = upazila,
+                                sittingDays = sittingDays.trim(),
                                 scheduleTime = schedule.trim(),
                                 fee = fee,
+                                commission = commission.coerceAtLeast(0),
                                 phone = phone.trim(),
                                 photoUrl = photoUrl.trim(),
-                                isActive = isActive,
+                                active = active,
                             ),
                         )
                     }
@@ -283,12 +400,12 @@ private fun DoctorFormSheet(
 
 @Composable
 fun AdminHospitalsTab(
-    hospitals: List<HospitalEntity>,
-    onSaveHospital: (HospitalEntity) -> Unit,
-    onToggleHospital: (HospitalEntity) -> Unit,
-    onDeleteHospital: (HospitalEntity) -> Unit,
+    hospitals: List<HospitalRecord>,
+    onSaveHospital: (HospitalRecord) -> Unit,
+    onToggleHospital: (HospitalRecord) -> Unit,
+    onDeleteHospital: (HospitalRecord) -> Unit,
 ) {
-    var editing by remember { mutableStateOf<HospitalEntity?>(null) }
+    var editing by remember { mutableStateOf<HospitalRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -333,7 +450,7 @@ fun AdminHospitalsTab(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(hospital.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
-                                    ActiveBadge(hospital.isActive)
+                                    ActiveBadge(hospital.active)
                                 }
                                 Text(hospital.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(FormatUtils.toBengaliDigits(hospital.phone), style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary)
@@ -345,7 +462,7 @@ fun AdminHospitalsTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Switch(
-                                checked = hospital.isActive,
+                                checked = hospital.active,
                                 onCheckedChange = { onToggleHospital(hospital) },
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = EmeraldPrimary),
                             )
@@ -376,15 +493,15 @@ fun AdminHospitalsTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HospitalFormSheet(
-    hospital: HospitalEntity?,
+    hospital: HospitalRecord?,
     onDismiss: () -> Unit,
-    onSave: (HospitalEntity) -> Unit,
+    onSave: (HospitalRecord) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(hospital?.name ?: "") }
     var address by remember { mutableStateOf(hospital?.address ?: "") }
     var phone by remember { mutableStateOf(hospital?.phone ?: "") }
-    var isActive by remember { mutableStateOf(hospital?.isActive ?: true) }
+    var active by remember { mutableStateOf(hospital?.active ?: true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.White) {
@@ -396,14 +513,14 @@ private fun HospitalFormSheet(
             HealthTextField(name, { name = it; errorMsg = null }, "হাসপাতালের নাম *")
             HealthTextField(address, { address = it; errorMsg = null }, "ঠিকানা *")
             HealthTextField(phone, { phone = it; errorMsg = null }, "মোবাইল / ফোন নম্বর *", keyboardType = KeyboardType.Phone)
-            SwitchSettingRow("হাসপাতাল চালু রাখুন", "বন্ধ করলে User Panel-এ দেখা যাবে না", isActive, { isActive = it })
+            SwitchSettingRow("হাসপাতাল চালু রাখুন", "বন্ধ করলে User Panel-এ দেখা যাবে না", active, { active = it })
             errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Button(
                 onClick = {
                     if (name.isBlank() || address.isBlank() || phone.isBlank()) {
                         errorMsg = "সবগুলো তথ্য পূরণ করুন"
                     } else {
-                        onSave(HospitalEntity(id = hospital?.id ?: 0, name = name.trim(), address = address.trim(), phone = phone.trim(), isActive = isActive))
+                        onSave(HospitalRecord(id = hospital?.id.orEmpty(), name = name.trim(), address = address.trim(), phone = phone.trim(), active = active))
                     }
                 },
                 shape = RoundedCornerShape(12.dp),
@@ -416,12 +533,12 @@ private fun HospitalFormSheet(
 
 @Composable
 fun AdminBannersTab(
-    banners: List<BannerEntity>,
-    onSaveBanner: (BannerEntity) -> Unit,
-    onToggleBanner: (BannerEntity) -> Unit,
-    onDeleteBanner: (BannerEntity) -> Unit,
+    banners: List<BannerRecord>,
+    onSaveBanner: (BannerRecord) -> Unit,
+    onToggleBanner: (BannerRecord) -> Unit,
+    onDeleteBanner: (BannerRecord) -> Unit,
 ) {
-    var editing by remember { mutableStateOf<BannerEntity?>(null) }
+    var editing by remember { mutableStateOf<BannerRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -452,18 +569,25 @@ fun AdminBannersTab(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Column {
-                        AsyncImage(
-                            model = HealthcareCatalog.resolveImageModel(banner.imageUrl, R.drawable.img_health_banner),
-                            contentDescription = banner.title,
-                            placeholder = painterResource(R.drawable.img_health_banner),
-                            error = painterResource(R.drawable.img_health_banner),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 7.5f),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 7.5f)
+                                .background(Brush.linearGradient(listOf(EmeraldDeep, EmeraldPrimary))),
+                        ) {
+                            if (banner.imageUrl.isNotBlank()) {
+                                RemoteOrDataImage(
+                                    url = banner.imageUrl,
+                                    contentDescription = banner.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(banner.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                ActiveBadge(banner.isActive)
+                                ActiveBadge(banner.active)
                             }
                             if (banner.link.isNotBlank()) {
                                 Text(banner.link, style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary)
@@ -474,7 +598,7 @@ fun AdminBannersTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Switch(
-                                    checked = banner.isActive,
+                                    checked = banner.active,
                                     onCheckedChange = { onToggleBanner(banner) },
                                     colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = EmeraldPrimary),
                                 )
@@ -506,16 +630,28 @@ fun AdminBannersTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BannerFormSheet(
-    banner: BannerEntity?,
+    banner: BannerRecord?,
     onDismiss: () -> Unit,
-    onSave: (BannerEntity) -> Unit,
+    onSave: (BannerRecord) -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember { mutableStateOf(banner?.title ?: "") }
     var imageUrl by remember { mutableStateOf(banner?.imageUrl ?: "") }
     var link by remember { mutableStateOf(banner?.link ?: "") }
-    var isActive by remember { mutableStateOf(banner?.isActive ?: true) }
+    var active by remember { mutableStateOf(banner?.active ?: true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                ImageUtils.compressUriToDataUrl(context, uri)
+                    .onSuccess { imageUrl = it }
+                    .onFailure { Toast.makeText(context, it.message ?: "ছবি পড়া যায়নি", Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.White) {
         Column(
@@ -524,9 +660,19 @@ private fun BannerFormSheet(
         ) {
             Text(if (banner == null) "নতুন ব্যানার যোগ" else "ব্যানার এডিট", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = EmeraldDark)
             HealthTextField(title, { title = it; errorMsg = null }, "ব্যানারের শিরোনাম *")
-            HealthTextField(imageUrl, { imageUrl = it }, "ছবির লিংক (ফাঁকা রাখলে ডিফল্ট ছবি)", "https://example.com/banner.jpg")
+            OutlinedButton(
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MintBorder),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, tint = EmeraldPrimary)
+                Spacer(Modifier.width(6.dp))
+                Text("গ্যালারি থেকে ব্যানার ছবি নির্বাচন", color = EmeraldPrimary)
+            }
+            HealthTextField(imageUrl.takeUnless { ImageUtils.isDataUrl(it) } ?: "", { imageUrl = it }, "অথবা ছবির লিংক (ঐচ্ছিক)", "https://example.com/banner.jpg")
             HealthTextField(link, { link = it }, "ক্লিক লিংক (ঐচ্ছিক)", "https://example.com")
-            SwitchSettingRow("ব্যানার চালু রাখুন", "বন্ধ করলে হোম পেজে দেখা যাবে না", isActive, { isActive = it })
+            SwitchSettingRow("ব্যানার চালু রাখুন", "বন্ধ করলে হোম পেজে দেখা যাবে না", active, { active = it })
             errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Button(
                 onClick = {
@@ -534,12 +680,12 @@ private fun BannerFormSheet(
                         errorMsg = "ব্যানারের শিরোনাম লিখুন"
                     } else {
                         onSave(
-                            BannerEntity(
-                                id = banner?.id ?: 0,
+                            BannerRecord(
+                                id = banner?.id.orEmpty(),
                                 title = title.trim(),
-                                imageUrl = imageUrl.trim().ifBlank { SeedData.LOCAL_BANNER_DEFAULT },
+                                imageUrl = imageUrl.trim(),
                                 link = link.trim(),
-                                isActive = isActive,
+                                active = active,
                             ),
                         )
                     }

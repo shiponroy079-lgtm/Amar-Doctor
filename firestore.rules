@@ -1,0 +1,343 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'shiponroy079@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isPatientBlocked(uid) {
+      return exists(/databases/$(database)/documents/patients/$(uid))
+        && get(/databases/$(database)/documents/patients/$(uid)).data.blocked == true;
+    }
+
+    function isCancelAllowed() {
+      return !exists(/databases/$(database)/documents/public_settings/app)
+        || get(/databases/$(database)/documents/public_settings/app).data.allowPatientCancel == true;
+    }
+
+    function isValidPublicSettings(data) {
+      return data.keys().hasAll([
+          'appName', 'commissionPerSerial', 'chamberPaymentEnabled',
+          'bkashEnabled', 'nagadEnabled', 'rocketEnabled',
+          'showDiseasesSection', 'showHospitalsSection',
+          'showCallButton', 'allowPatientCancel', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'appName', 'appLogoUrl', 'locationBadge', 'homeSubtitle',
+          'searchPlaceholder', 'bannerBadgeText', 'diseasesSectionTitle',
+          'specialtiesSectionTitle', 'hospitalsSectionTitle', 'footerText',
+          'showDiseasesSection', 'showHospitalsSection', 'showCallButton',
+          'allowPatientCancel', 'commissionPerSerial', 'chamberPaymentEnabled',
+          'bkashEnabled', 'bkashNumber', 'nagadEnabled', 'nagadNumber',
+          'rocketEnabled', 'rocketNumber', 'updatedAt'
+        ])
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80
+        && (!('appLogoUrl' in data) || (data.appLogoUrl is string && data.appLogoUrl.size() <= 160000))
+        && (!('locationBadge' in data) || (data.locationBadge is string && data.locationBadge.size() <= 80))
+        && (!('homeSubtitle' in data) || (data.homeSubtitle is string && data.homeSubtitle.size() <= 200))
+        && (!('searchPlaceholder' in data) || (data.searchPlaceholder is string && data.searchPlaceholder.size() <= 120))
+        && (!('bannerBadgeText' in data) || (data.bannerBadgeText is string && data.bannerBadgeText.size() <= 80))
+        && (!('diseasesSectionTitle' in data) || (data.diseasesSectionTitle is string && data.diseasesSectionTitle.size() <= 100))
+        && (!('specialtiesSectionTitle' in data) || (data.specialtiesSectionTitle is string && data.specialtiesSectionTitle.size() <= 100))
+        && (!('hospitalsSectionTitle' in data) || (data.hospitalsSectionTitle is string && data.hospitalsSectionTitle.size() <= 100))
+        && (!('footerText' in data) || (data.footerText is string && data.footerText.size() <= 160))
+        && data.showDiseasesSection is bool
+        && data.showHospitalsSection is bool
+        && data.showCallButton is bool
+        && data.allowPatientCancel is bool
+        && data.commissionPerSerial is int && data.commissionPerSerial >= 0 && data.commissionPerSerial <= 50000
+        && data.chamberPaymentEnabled is bool
+        && data.bkashEnabled is bool
+        && (!('bkashNumber' in data) || (data.bkashNumber is string && data.bkashNumber.size() <= 30))
+        && data.nagadEnabled is bool
+        && (!('nagadNumber' in data) || (data.nagadNumber is string && data.nagadNumber.size() <= 30))
+        && data.rocketEnabled is bool
+        && (!('rocketNumber' in data) || (data.rocketNumber is string && data.rocketNumber.size() <= 30))
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPrivateSettings(data) {
+      return data.keys().hasAll(['adminPasswordHash', 'updatedAt'])
+        && data.keys().hasOnly(['adminPasswordHash', 'updatedAt'])
+        && data.adminPasswordHash is string && data.adminPasswordHash.size() >= 1 && data.adminPasswordHash.size() <= 200
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDoctor(data) {
+      return data.keys().hasAll([
+          'name', 'degree', 'specialty', 'hospital',
+          'scheduleTime', 'fee', 'commission', 'phone',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'degree', 'specialty', 'bmdcNumber', 'hospital',
+          'chamber', 'address', 'upazila', 'sittingDays', 'scheduleTime',
+          'fee', 'commission', 'phone', 'photoUrl', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.degree is string && data.degree.size() >= 1 && data.degree.size() <= 200
+        && data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 80
+        && (!('bmdcNumber' in data) || (data.bmdcNumber is string && data.bmdcNumber.size() <= 60))
+        && data.hospital is string && data.hospital.size() >= 1 && data.hospital.size() <= 140
+        && (!('chamber' in data) || (data.chamber is string && data.chamber.size() <= 160))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 240))
+        && (!('upazila' in data) || (data.upazila is string && data.upazila.size() <= 80))
+        && (!('sittingDays' in data) || (data.sittingDays is string && data.sittingDays.size() <= 120))
+        && data.scheduleTime is string && data.scheduleTime.size() >= 1 && data.scheduleTime.size() <= 120
+        && data.fee is int && data.fee >= 0 && data.fee <= 100000
+        && data.commission is int && data.commission >= 0 && data.commission <= 50000
+        && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 180000))
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHospital(data) {
+      return data.keys().hasAll(['name', 'address', 'phone', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'address', 'phone', 'active', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.address is string && data.address.size() <= 240
+        && data.phone is string && data.phone.size() <= 40
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBanner(data) {
+      return data.keys().hasAll(['title', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['imageUrl', 'title', 'link', 'active', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 180000))
+        && (!('link' in data) || (data.link is string && data.link.size() <= 300))
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSpecialty(data) {
+      return data.keys().hasAll(['name', 'iconKey', 'colorKey', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'subtitle', 'iconKey', 'colorKey', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 140))
+        && data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40
+        && data.colorKey is string && data.colorKey.size() >= 1 && data.colorKey.size() <= 40
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDisease(data) {
+      return data.keys().hasAll(['name', 'specialty', 'symptoms', 'advice', 'warning', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'specialty', 'symptoms', 'advice', 'warning', 'active', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 80
+        && data.symptoms is string && data.symptoms.size() <= 1000
+        && data.advice is string && data.advice.size() <= 1000
+        && data.warning is string && data.warning.size() <= 600
+        && data.active is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPatient(data, uid) {
+      return data.keys().hasAll([
+          'userId', 'name', 'mobile', 'nid', 'age', 'gender',
+          'district', 'upazila', 'address', 'purpose', 'blocked',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'name', 'mobile', 'nid', 'age', 'gender',
+          'district', 'upazila', 'address', 'purpose', 'blocked',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == uid
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 20
+        && data.nid is string && data.nid.size() >= 10 && data.nid.size() <= 25
+        && data.age is int && data.age >= 1 && data.age <= 130
+        && data.gender is string && data.gender in ['পুরুষ', 'মহিলা', 'অন্যান্য']
+        && data.district is string && data.district.size() >= 1 && data.district.size() <= 60
+        && data.upazila is string && data.upazila.size() >= 1 && data.upazila.size() <= 80
+        && data.address is string && data.address.size() <= 240
+        && data.purpose is string && data.purpose.size() >= 1 && data.purpose.size() <= 500
+        && data.blocked is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'userId', 'serialNumber', 'patientId', 'patientName', 'patientMobile',
+          'doctorId', 'doctorName', 'doctorSpecialty', 'hospitalName',
+          'date', 'problemDescription', 'fee', 'commission',
+          'paymentMethod', 'transactionId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'serialNumber', 'patientId', 'patientName', 'patientMobile',
+          'doctorId', 'doctorName', 'doctorSpecialty', 'hospitalName',
+          'date', 'problemDescription', 'fee', 'commission',
+          'paymentMethod', 'transactionId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.serialNumber is string && data.serialNumber.size() >= 3 && data.serialNumber.size() <= 30
+        && data.patientId == data.userId
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 120
+        && data.patientMobile is string && data.patientMobile.size() >= 10 && data.patientMobile.size() <= 20
+        && data.doctorId is string && data.doctorId.size() >= 1 && data.doctorId.size() <= 128
+        && data.doctorName is string && data.doctorName.size() >= 1 && data.doctorName.size() <= 120
+        && data.doctorSpecialty is string && data.doctorSpecialty.size() <= 80
+        && data.hospitalName is string && data.hospitalName.size() <= 140
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.problemDescription is string && data.problemDescription.size() >= 1 && data.problemDescription.size() <= 600
+        && data.fee is int && data.fee >= 0 && data.fee <= 100000
+        && data.commission is int && data.commission >= 0 && data.commission <= 50000
+        && data.paymentMethod is string && data.paymentMethod in ['চেম্বারে পেমেন্ট', 'বিকাশ', 'নগদ', 'রকেট']
+        && data.transactionId is string && data.transactionId.size() <= 80
+        && data.status is string && data.status in ['আবেদন এসেছে', 'কনফার্ম', 'বাতিল', 'সম্পন্ন']
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    match /admins/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /public_settings/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(docId) && isValidPublicSettings(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /private_settings/{docId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(docId) && isValidPrivateSettings(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /doctors/{doctorId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isAdmin() && isValidId(doctorId) && isValidDoctor(request.resource.data);
+      allow update: if isAdmin() && isValidId(doctorId) && isValidDoctor(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /hospitals/{hospitalId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isAdmin() && isValidId(hospitalId) && isValidHospital(request.resource.data);
+      allow update: if isAdmin() && isValidId(hospitalId) && isValidHospital(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /banners/{bannerId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isAdmin() && isValidId(bannerId) && isValidBanner(request.resource.data);
+      allow update: if isAdmin() && isValidId(bannerId) && isValidBanner(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /specialties/{specialtyId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isAdmin() && isValidId(specialtyId) && isValidSpecialty(request.resource.data);
+      allow update: if isAdmin() && isValidId(specialtyId) && isValidSpecialty(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /diseases/{diseaseId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.active == true);
+      allow create: if isAdmin() && isValidId(diseaseId) && isValidDisease(request.resource.data);
+      allow update: if isAdmin() && isValidId(diseaseId) && isValidDisease(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /patients/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && request.auth.uid == uid
+        && isValidPatient(request.resource.data, uid)
+        && request.resource.data.blocked == false;
+      allow update: if isValidPatient(request.resource.data, uid)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (isSignedIn() && request.auth.uid == uid && request.resource.data.blocked == resource.data.blocked)
+          || isAdmin()
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(bookingId)
+        && !isPatientBlocked(request.auth.uid)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'আবেদন এসেছে'
+        && exists(/databases/$(database)/documents/doctors/$(request.resource.data.doctorId))
+        && isValidBooking(request.resource.data);
+      allow update: if isValidBooking(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.userId == resource.data.userId
+        && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && resource.data.userId == request.auth.uid
+            && isCancelAllowed()
+            && resource.data.status == 'আবেদন এসেছে'
+            && request.resource.data.status == 'বাতিল'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /counters/{counterId} {
+      allow read: if isSignedIn() && counterId == 'bookings';
+      allow create: if isSignedIn()
+        && counterId == 'bookings'
+        && !isPatientBlocked(request.auth.uid)
+        && request.resource.data.keys().hasAll(['lastNumber', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['lastNumber', 'updatedAt'])
+        && request.resource.data.lastNumber == 1
+        && isValidTimestamp(request.resource.data.updatedAt);
+      allow update: if isSignedIn()
+        && counterId == 'bookings'
+        && !isPatientBlocked(request.auth.uid)
+        && request.resource.data.keys().hasAll(['lastNumber', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['lastNumber', 'updatedAt'])
+        && request.resource.data.lastNumber is int
+        && request.resource.data.lastNumber == resource.data.lastNumber + 1
+        && isValidTimestamp(request.resource.data.updatedAt);
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

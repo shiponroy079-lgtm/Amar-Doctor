@@ -64,16 +64,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.BannerEntity
-import com.example.data.DiseaseEntity
-import com.example.data.DoctorEntity
+import com.example.data.BannerRecord
+import com.example.data.DiseaseRecord
+import com.example.data.DoctorRecord
 import com.example.data.FormatUtils
 import com.example.data.HealthcareCatalog
-import com.example.data.HospitalEntity
-import com.example.data.SettingsEntity
-import com.example.data.SpecialtyEntity
+import com.example.data.HospitalRecord
+import com.example.data.PublicSettingsRecord
+import com.example.data.SpecialtyRecord
 import com.example.ui.components.AppLogoBadge
 import com.example.ui.components.MetricCard
+import com.example.ui.components.RemoteOrDataImage
 import com.example.ui.components.SectionHeader
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.AccentBlueBg
@@ -87,12 +88,12 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(
-    settings: SettingsEntity,
-    doctors: List<DoctorEntity>,
-    hospitals: List<HospitalEntity>,
-    banners: List<BannerEntity>,
-    specialties: List<SpecialtyEntity>,
-    diseases: List<DiseaseEntity>,
+    settings: PublicSettingsRecord,
+    doctors: List<DoctorRecord>,
+    hospitals: List<HospitalRecord>,
+    banners: List<BannerRecord>,
+    specialties: List<SpecialtyRecord>,
+    diseases: List<DiseaseRecord>,
     onSearchSubmit: (String) -> Unit,
     onSpecialtyClick: (String) -> Unit,
     onSeeAllDiseases: () -> Unit,
@@ -257,15 +258,6 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) { page ->
                         val banner = banners[page]
-                        val model = HealthcareCatalog.resolveImageModel(
-                            banner.imageUrl,
-                            R.drawable.img_health_banner,
-                        )
-                        val previewPainter = if (LocalInspectionMode.current) {
-                            painterResource(R.drawable.img_health_banner)
-                        } else {
-                            null
-                        }
                         Card(
                             shape = RoundedCornerShape(20.dp),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -276,15 +268,19 @@ fun HomeScreen(
                                     FormatUtils.openSafeUrl(context, banner.link)
                                 },
                         ) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                AsyncImage(
-                                    model = model,
-                                    contentDescription = banner.title,
-                                    placeholder = previewPainter ?: painterResource(R.drawable.img_health_banner),
-                                    error = painterResource(R.drawable.img_health_banner),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Brush.linearGradient(listOf(EmeraldDeep, EmeraldPrimary))),
+                            ) {
+                                if (banner.imageUrl.isNotBlank()) {
+                                    RemoteOrDataImage(
+                                        url = banner.imageUrl,
+                                        contentDescription = banner.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()

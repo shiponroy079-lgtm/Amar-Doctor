@@ -43,12 +43,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.BookingEntity
+import com.example.data.BookingRecord
 import com.example.data.BookingStatus
-import com.example.data.DoctorEntity
+import com.example.data.DoctorRecord
 import com.example.data.FormatUtils
-import com.example.data.HospitalEntity
-import com.example.data.PatientEntity
+import com.example.data.HospitalRecord
+import com.example.data.PatientRecord
 import com.example.ui.components.ActiveBadge
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MetricCard
@@ -70,10 +70,10 @@ import com.example.ui.theme.StatusPendingFg
 
 @Composable
 fun AdminDashboardTab(
-    doctors: List<DoctorEntity>,
-    hospitals: List<HospitalEntity>,
-    patients: List<PatientEntity>,
-    bookings: List<BookingEntity>,
+    doctors: List<DoctorRecord>,
+    hospitals: List<HospitalRecord>,
+    patients: List<PatientRecord>,
+    bookings: List<BookingRecord>,
     onGoToBookings: () -> Unit,
     onGoToDoctors: () -> Unit,
 ) {
@@ -82,7 +82,7 @@ fun AdminDashboardTab(
     val todayCount = remember(bookings, todayIso) { bookings.count { it.date == todayIso } }
     val totalIncome = remember(activeBookings) { activeBookings.sumOf { it.fee } }
     val totalCommission = remember(activeBookings) { activeBookings.sumOf { it.commission } }
-    val activeDocCount = remember(doctors) { doctors.count { it.isActive } }
+    val activeDocCount = remember(doctors) { doctors.count { it.active } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -208,7 +208,7 @@ fun AdminDashboardTab(
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(doc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            ActiveBadge(isActive = doc.isActive)
+                            ActiveBadge(isActive = doc.active)
                         }
                         Text("${doc.specialty} • ${doc.hospital}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -222,8 +222,8 @@ fun AdminDashboardTab(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminBookingsTab(
-    bookings: List<BookingEntity>,
-    onUpdateStatus: (bookingId: Int, status: String) -> Unit,
+    bookings: List<BookingRecord>,
+    onUpdateStatus: (bookingId: String, status: String) -> Unit,
 ) {
     var filter by remember { mutableStateOf("সব") }
     val options = remember { listOf("সব") + BookingStatus.all }

@@ -1,23 +1,15 @@
 package com.example
 
 import android.app.Application
-import com.example.data.AppDatabase
-import com.example.data.HealthcareRepository
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import com.example.data.FirestoreRepository
+import com.google.firebase.firestore.FirebaseFirestore
 
 class NoakhaliHealthApp : Application() {
-    val database: AppDatabase by lazy { AppDatabase.getInstance(this) }
-    val repository: HealthcareRepository by lazy { HealthcareRepository(database) }
+    val firestore: FirebaseFirestore by lazy {
+        FirebaseFirestore.getInstance(getString(R.string.firestore_database_id))
+    }
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    override fun onCreate() {
-        super.onCreate()
-        appScope.launch {
-            repository.ensureSeeded()
-        }
+    val repository: FirestoreRepository by lazy {
+        FirestoreRepository(firestore)
     }
 }

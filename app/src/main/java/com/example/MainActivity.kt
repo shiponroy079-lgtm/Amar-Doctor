@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -32,9 +33,15 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.GoogleSignInGateScreen
+import com.example.data.attemptAutoSignIn
+import com.example.data.signInWithGoogleInteractive
+import com.example.data.signOutUser
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintContainer
 import com.example.ui.theme.NoakhaliHealthTheme
@@ -56,6 +67,10 @@ import com.example.ui.user.ProfileScreen
 import com.example.ui.user.SerialBookingSheet
 import com.example.ui.user.UserTab
 import com.example.ui.user.UserViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,15 +85,80 @@ class MainActivity : ComponentActivity() {
         val app = application as NoakhaliHealthApp
         setContent {
             NoakhaliHealthTheme {
-                val vm: UserViewModel = viewModel(factory = UserViewModel.Factory(app.repository))
-                UserAppShell(viewModel = vm)
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                var currentUid by remember { mutableStateOf(Firebase.auth.currentUser?.uid) }
+                var checkingAutoSignIn by remember { mutableStateOf(currentUid == null) }
+                var signInLoading by remember { mutableStateOf(false) }
+                var signInError by remember { mutableStateOf<String?>(null) }
+
+                DisposableEffect(Unit) {
+                    val listener = FirebaseAuth.AuthStateListener { auth ->
+                        currentUid = auth.currentUser?.uid
+                    }
+                    Firebase.auth.addAuthStateListener(listener)
+                    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+                }
+
+                LaunchedEffect(Unit) {
+                    if (currentUid == null) {
+                        attemptAutoSignIn(context)
+                    }
+                    checkingAutoSignIn = false
+                }
+
+                val uid = currentUid
+                when {
+                    checkingAutoSignIn -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = EmeraldPrimary)
+                        }
+                    }
+                    uid == null -> {
+                        GoogleSignInGateScreen(
+                            title = getString(R.string.app_name),
+                            subtitle = "ডাক্তার গাইড ও অনলাইন সিরিয়াল বুকিং",
+                            isAdminMode = false,
+                            isLoading = signInLoading,
+                            errorMessage = signInError,
+                            onSignInClick = {
+                                if (!signInLoading) {
+                                    signInLoading = true
+                                    signInError = null
+                                    scope.launch {
+                                        signInWithGoogleInteractive(context)
+                                            .onFailure { signInError = it.message }
+                                        signInLoading = false
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    else -> {
+                        key(uid) {
+                            val vm: UserViewModel = viewModel(
+                                key = uid,
+                                factory = UserViewModel.Factory(app.repository, uid),
+                            )
+                            UserAppShell(
+                                viewModel = vm,
+                                onSignOut = {
+                                    scope.launch { signOutUser(context) }
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun UserAppShell(viewModel: UserViewModel) {
+private fun UserAppShell(
+    viewModel: UserViewModel,
+    onSignOut: () -> Unit,
+) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -195,7 +275,7 @@ private fun UserAppShell(viewModel: UserViewModel) {
                     settings = settings,
                     totalBookings = myBookings.size,
                     onRegisterOrEditClick = { viewModel.openRegistration() },
-                    onLogoutClick = { viewModel.logout() },
+                    onLogoutClick = onSignOut,
                     onOpenAdminPortal = {
                         context.startActivity(Intent(context, AdminActivity::class.java))
                     },
@@ -217,7 +297,7 @@ private fun UserAppShell(viewModel: UserViewModel) {
 
     val doctorForBooking = pendingDoctor
     val patientForBooking = activePatient
-    if (doctorForBooking != null && patientForBooking != null && !showRegistration && !patientForBooking.isBlocked) {
+    if (doctorForBooking != null && patientForBooking != null && !showRegistration && !patientForBooking.blocked) {
         SerialBookingSheet(
             doctor = doctorForBooking,
             patient = patientForBooking,

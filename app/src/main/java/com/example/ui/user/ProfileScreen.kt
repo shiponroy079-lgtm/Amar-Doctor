@@ -59,8 +59,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.FormatUtils
-import com.example.data.PatientEntity
-import com.example.data.SettingsEntity
+import com.example.data.PatientRecord
+import com.example.data.PublicSettingsRecord
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintContainer
@@ -69,8 +69,8 @@ import com.example.ui.theme.StatusCancelledFg
 
 @Composable
 fun ProfileScreen(
-    patient: PatientEntity?,
-    settings: SettingsEntity,
+    patient: PatientRecord?,
+    settings: PublicSettingsRecord,
     totalBookings: Int,
     onRegisterOrEditClick: () -> Unit,
     onLogoutClick: () -> Unit,
@@ -122,10 +122,10 @@ fun ProfileScreen(
                             Spacer(Modifier.height(4.dp))
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = if (patient.isBlocked) StatusCancelledFg else Color.White.copy(alpha = 0.18f),
+                                color = if (patient.blocked) StatusCancelledFg else Color.White.copy(alpha = 0.18f),
                             ) {
                                 Text(
-                                    text = if (patient.isBlocked) "ব্লককৃত অ্যাকাউন্ট" else "মোট সিরিয়াল: ${FormatUtils.toBengaliDigits(totalBookings)}টি",
+                                    text = if (patient.blocked) "ব্লককৃত অ্যাকাউন্ট" else "মোট সিরিয়াল: ${FormatUtils.toBengaliDigits(totalBookings)}টি",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
@@ -151,7 +151,7 @@ fun ProfileScreen(
             }
         }
 
-        if (patient?.isBlocked == true) {
+        if (patient?.blocked == true) {
             item {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -273,6 +273,10 @@ fun ProfileScreen(
                         ProfileInfoRow(Icons.Rounded.LocationCity, "জেলা ও উপজেলা", "${patient.district} • ${patient.upazila}")
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ProfileInfoRow(Icons.Rounded.Home, "বিস্তারিত ঠিকানা", patient.address)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ProfileInfoRow(Icons.Rounded.Badge, "কিসের জন্য অ্যাকাউন্ট / সমস্যা", patient.purpose)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ProfileInfoRow(Icons.Rounded.Cake, "নিবন্ধনের তারিখ", FormatUtils.formatTimestampDateOnlyBn(patient.createdAt))
                     }
                 }
             }

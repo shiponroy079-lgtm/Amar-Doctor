@@ -56,9 +56,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.DiseaseEntity
+import com.example.data.DiseaseRecord
 import com.example.data.HealthcareCatalog
-import com.example.data.SpecialtyEntity
+import com.example.data.SpecialtyRecord
 import com.example.ui.components.ActiveBadge
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.HealthDropdownField
@@ -71,12 +71,12 @@ import com.example.ui.theme.StatusCancelledFg
 
 @Composable
 fun AdminSpecialtiesTab(
-    specialties: List<SpecialtyEntity>,
-    onSaveSpecialty: (SpecialtyEntity) -> Unit,
-    onToggleSpecialty: (SpecialtyEntity) -> Unit,
-    onDeleteSpecialty: (SpecialtyEntity) -> Unit,
+    specialties: List<SpecialtyRecord>,
+    onSaveSpecialty: (SpecialtyRecord) -> Unit,
+    onToggleSpecialty: (SpecialtyRecord) -> Unit,
+    onDeleteSpecialty: (SpecialtyRecord) -> Unit,
 ) {
-    var editing by remember { mutableStateOf<SpecialtyEntity?>(null) }
+    var editing by remember { mutableStateOf<SpecialtyRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -121,14 +121,14 @@ fun AdminSpecialtiesTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(spec.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                ActiveBadge(spec.isActive)
+                                ActiveBadge(spec.active)
                             }
                             if (spec.subtitle.isNotBlank()) {
                                 Text(spec.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Switch(
-                            checked = spec.isActive,
+                            checked = spec.active,
                             onCheckedChange = { onToggleSpecialty(spec) },
                             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = EmeraldPrimary),
                         )
@@ -157,17 +157,17 @@ fun AdminSpecialtiesTab(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SpecialtyFormSheet(
-    specialty: SpecialtyEntity?,
+    specialty: SpecialtyRecord?,
     nextOrder: Int,
     onDismiss: () -> Unit,
-    onSave: (SpecialtyEntity) -> Unit,
+    onSave: (SpecialtyRecord) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var name by remember { mutableStateOf(specialty?.name ?: "") }
     var subtitle by remember { mutableStateOf(specialty?.subtitle ?: "") }
     var iconKey by remember { mutableStateOf(specialty?.iconKey ?: HealthcareCatalog.iconOptions.first().key) }
     var colorKey by remember { mutableStateOf(specialty?.colorKey ?: HealthcareCatalog.colorOptions.first().key) }
-    var isActive by remember { mutableStateOf(specialty?.isActive ?: true) }
+    var isActive by remember { mutableStateOf(specialty?.active ?: true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val (selectedFg, selectedBg) = HealthcareCatalog.resolveColors(colorKey)
@@ -230,13 +230,13 @@ private fun SpecialtyFormSheet(
                         errorMsg = "বিভাগের নাম লিখুন"
                     } else {
                         onSave(
-                            SpecialtyEntity(
-                                id = specialty?.id ?: 0,
+                            SpecialtyRecord(
+                                id = specialty?.id.orEmpty(),
                                 name = name.trim(),
                                 subtitle = subtitle.trim(),
                                 iconKey = iconKey,
                                 colorKey = colorKey,
-                                isActive = isActive,
+                                active = isActive,
                                 sortOrder = specialty?.sortOrder ?: nextOrder,
                             ),
                         )
@@ -252,13 +252,13 @@ private fun SpecialtyFormSheet(
 
 @Composable
 fun AdminDiseasesTab(
-    diseases: List<DiseaseEntity>,
-    specialties: List<SpecialtyEntity>,
-    onSaveDisease: (DiseaseEntity) -> Unit,
-    onToggleDisease: (DiseaseEntity) -> Unit,
-    onDeleteDisease: (DiseaseEntity) -> Unit,
+    diseases: List<DiseaseRecord>,
+    specialties: List<SpecialtyRecord>,
+    onSaveDisease: (DiseaseRecord) -> Unit,
+    onToggleDisease: (DiseaseRecord) -> Unit,
+    onDeleteDisease: (DiseaseRecord) -> Unit,
 ) {
-    var editing by remember { mutableStateOf<DiseaseEntity?>(null) }
+    var editing by remember { mutableStateOf<DiseaseRecord?>(null) }
     var showForm by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -299,7 +299,7 @@ fun AdminDiseasesTab(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(disease.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
-                                    ActiveBadge(disease.isActive)
+                                    ActiveBadge(disease.active)
                                 }
                                 Text("বিভাগ: ${disease.specialty}", style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary)
                             }
@@ -311,7 +311,7 @@ fun AdminDiseasesTab(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Switch(
-                                checked = disease.isActive,
+                                checked = disease.active,
                                 onCheckedChange = { onToggleDisease(disease) },
                                 colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = EmeraldPrimary),
                             )
@@ -343,20 +343,20 @@ fun AdminDiseasesTab(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DiseaseFormSheet(
-    disease: DiseaseEntity?,
-    specialties: List<SpecialtyEntity>,
+    disease: DiseaseRecord?,
+    specialties: List<SpecialtyRecord>,
     onDismiss: () -> Unit,
-    onSave: (DiseaseEntity) -> Unit,
+    onSave: (DiseaseRecord) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val specOptions = remember(specialties) { specialties.map { it.name }.ifEmpty { listOf("মেডিসিন") } }
+    val specOptions = remember(specialties) { specialties.map { it.name }.ifEmpty { HealthcareCatalog.defaultSpecialtyNames } }
 
     var name by remember { mutableStateOf(disease?.name ?: "") }
-    var specialty by remember { mutableStateOf(disease?.specialty ?: specOptions.first()) }
+    var specialty by remember { mutableStateOf(disease?.specialty?.ifBlank { specOptions.first() } ?: specOptions.first()) }
     var symptoms by remember { mutableStateOf(disease?.symptoms ?: "") }
     var advice by remember { mutableStateOf(disease?.advice ?: "") }
     var warning by remember { mutableStateOf(disease?.warning ?: "") }
-    var isActive by remember { mutableStateOf(disease?.isActive ?: true) }
+    var isActive by remember { mutableStateOf(disease?.active ?: true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.White) {
@@ -378,14 +378,14 @@ private fun DiseaseFormSheet(
                         errorMsg = "রোগের নাম ও লক্ষণ লিখুন"
                     } else {
                         onSave(
-                            DiseaseEntity(
-                                id = disease?.id ?: 0,
+                            DiseaseRecord(
+                                id = disease?.id.orEmpty(),
                                 name = name.trim(),
                                 specialty = specialty,
                                 symptoms = symptoms.trim(),
                                 advice = advice.trim(),
                                 warning = warning.trim(),
-                                isActive = isActive,
+                                active = isActive,
                             ),
                         )
                     }

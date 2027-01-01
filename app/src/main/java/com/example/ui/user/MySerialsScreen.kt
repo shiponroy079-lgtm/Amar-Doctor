@@ -51,10 +51,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.BookingEntity
+import com.example.data.BookingRecord
 import com.example.data.BookingStatus
 import com.example.data.FormatUtils
-import com.example.data.PatientEntity
+import com.example.data.PatientRecord
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.StatusChip
 import com.example.ui.theme.EmeraldDark
@@ -66,16 +66,16 @@ import com.example.ui.theme.StatusCancelledFg
 
 @Composable
 fun MySerialsScreen(
-    activePatient: PatientEntity?,
-    bookings: List<BookingEntity>,
+    activePatient: PatientRecord?,
+    bookings: List<BookingRecord>,
     allowCancel: Boolean,
-    onCancelBooking: (Int) -> Unit,
+    onCancelBooking: (String) -> Unit,
     onGoToDoctors: () -> Unit,
     onOpenRegistration: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var statusFilter by remember { mutableStateOf("সব") }
-    var bookingToCancel by remember { mutableStateOf<BookingEntity?>(null) }
+    var bookingToCancel by remember { mutableStateOf<BookingRecord?>(null) }
 
     val filterOptions = remember { listOf("সব") + BookingStatus.all }
     val filtered = remember(bookings, statusFilter) {
@@ -147,7 +147,7 @@ fun MySerialsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (activePatient?.isBlocked == true) {
+            if (activePatient?.blocked == true) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -254,12 +254,11 @@ fun MySerialsScreen(
 
 @Composable
 private fun BookingCard(
-    booking: BookingEntity,
+    booking: BookingRecord,
     allowCancel: Boolean,
     onCancelClick: () -> Unit,
 ) {
-    val canCancel = allowCancel &&
-        (booking.status == BookingStatus.PENDING || booking.status == BookingStatus.CONFIRMED)
+    val canCancel = allowCancel && booking.status == BookingStatus.PENDING
 
     Card(
         shape = RoundedCornerShape(20.dp),

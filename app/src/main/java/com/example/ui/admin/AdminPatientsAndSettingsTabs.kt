@@ -48,10 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.example.data.BookingEntity
+import com.example.data.BookingRecord
 import com.example.data.FormatUtils
-import com.example.data.PatientEntity
-import com.example.data.SettingsEntity
+import com.example.data.PatientRecord
+import com.example.data.PublicSettingsRecord
 import com.example.ui.components.ActiveBadge
 import com.example.ui.components.AppLogoBadge
 import com.example.ui.components.EmptyStateCard
@@ -64,9 +64,9 @@ import com.example.ui.theme.StatusCancelledFg
 
 @Composable
 fun AdminPatientsTab(
-    patients: List<PatientEntity>,
-    bookings: List<BookingEntity>,
-    onToggleBlock: (PatientEntity) -> Unit,
+    patients: List<PatientRecord>,
+    bookings: List<BookingRecord>,
+    onToggleBlock: (PatientRecord) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -83,11 +83,11 @@ fun AdminPatientsTab(
             }
         } else {
             items(patients, key = { it.id }) { patient ->
-                val bookingCount = bookings.count { it.patientId == patient.id }
+                val bookingCount = bookings.count { it.patientId == patient.userId.ifBlank { patient.id } }
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, if (patient.isBlocked) StatusCancelledFg.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, if (patient.blocked) StatusCancelledFg.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -105,14 +105,31 @@ fun AdminPatientsTab(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(patient.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    ActiveBadge(isActive = !patient.isBlocked, activeText = "সক্রিয়", inactiveText = "ব্লকড")
+                                    ActiveBadge(isActive = !patient.blocked, activeText = "সক্রিয়", inactiveText = "ব্লকড")
                                 }
                                 Text(
-                                    "মোবাইল: ${FormatUtils.toBengaliDigits(patient.mobile)} • বয়স: ${FormatUtils.toBengaliDigits(patient.age)}",
+                                    "মোবাইল: ${FormatUtils.toBengaliDigits(patient.mobile)} • বয়স: ${FormatUtils.toBengaliDigits(patient.age)} • ${patient.gender}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text("উপজেলা: ${patient.upazila} • NID: ${FormatUtils.toBengaliDigits(patient.nid)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("নিবন্ধনের তারিখ: ${FormatUtils.formatTimestampBn(patient.createdAt)}", style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary)
+                            }
+                        }
+
+                        if (patient.purpose.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MintContainer.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                    .padding(10.dp),
+                            ) {
+                                Text(
+                                    text = "উদ্দেশ্য / সমস্যা: ${patient.purpose}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = EmeraldDark,
+                                    fontWeight = FontWeight.Medium,
+                                )
                             }
                         }
 
@@ -135,19 +152,19 @@ fun AdminPatientsTab(
                             OutlinedButton(
                                 onClick = { onToggleBlock(patient) },
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, if (patient.isBlocked) EmeraldPrimary else StatusCancelledFg),
+                                border = BorderStroke(1.dp, if (patient.blocked) EmeraldPrimary else StatusCancelledFg),
                                 modifier = Modifier.height(48.dp).testTag("block_patient_${patient.id}"),
                             ) {
                                 Icon(
-                                    imageVector = if (patient.isBlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                                    imageVector = if (patient.blocked) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
                                     contentDescription = null,
-                                    tint = if (patient.isBlocked) EmeraldPrimary else StatusCancelledFg,
+                                    tint = if (patient.blocked) EmeraldPrimary else StatusCancelledFg,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = if (patient.isBlocked) "আনব্লক করুন" else "ব্লক করুন",
-                                    color = if (patient.isBlocked) EmeraldPrimary else StatusCancelledFg,
+                                    text = if (patient.blocked) "আনব্লক করুন" else "ব্লক করুন",
+                                    color = if (patient.blocked) EmeraldPrimary else StatusCancelledFg,
                                 )
                             }
                         }
@@ -160,8 +177,8 @@ fun AdminPatientsTab(
 
 @Composable
 fun AdminSettingsTab(
-    settings: SettingsEntity,
-    onUpdateSettings: (SettingsEntity) -> Unit,
+    settings: PublicSettingsRecord,
+    onUpdateSettings: (PublicSettingsRecord) -> Unit,
     onChangePassword: (current: String, newPass: String, onResult: (Boolean) -> Unit) -> Unit,
 ) {
     // Payment & commission

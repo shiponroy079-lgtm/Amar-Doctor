@@ -50,9 +50,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.DoctorEntity
+import com.example.data.DoctorRecord
 import com.example.data.FormatUtils
-import com.example.data.SpecialtyEntity
+import com.example.data.SpecialtyRecord
 import com.example.ui.components.DoctorAvatar
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.EmeraldDark
@@ -62,14 +62,14 @@ import com.example.ui.theme.MintContainer
 
 @Composable
 fun DoctorsScreen(
-    doctors: List<DoctorEntity>,
-    specialties: List<SpecialtyEntity>,
+    doctors: List<DoctorRecord>,
+    specialties: List<SpecialtyRecord>,
     showCallButton: Boolean,
     searchQuery: String,
     selectedSpecialty: String,
     onSearchChange: (String) -> Unit,
     onSpecialtySelect: (String) -> Unit,
-    onBookClick: (DoctorEntity) -> Unit,
+    onBookClick: (DoctorRecord) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -84,7 +84,8 @@ fun DoctorsScreen(
                 doc.degree.lowercase().contains(q) ||
                 doc.specialty.lowercase().contains(q) ||
                 doc.hospital.lowercase().contains(q) ||
-                doc.chamber.lowercase().contains(q)
+                doc.chamber.lowercase().contains(q) ||
+                doc.upazila.lowercase().contains(q)
             matchesSpecialty && matchesQuery
         }
     }
@@ -183,7 +184,14 @@ fun DoctorsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (filteredDoctors.isEmpty()) {
+            if (doctors.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        title = "এখনো কোনো ডাক্তার যোগ করা হয়নি",
+                        message = "অ্যাডমিন প্যানেল থেকে ডাক্তার যোগ করলে এখানে তাৎক্ষণিকভাবে দেখা যাবে।",
+                    )
+                }
+            } else if (filteredDoctors.isEmpty()) {
                 item {
                     EmptyStateCard(
                         title = "কোনো ডাক্তার পাওয়া যায়নি",
@@ -219,7 +227,7 @@ fun DoctorsScreen(
 
 @Composable
 private fun DoctorCard(
-    doctor: DoctorEntity,
+    doctor: DoctorRecord,
     showCallButton: Boolean,
     onBookClick: () -> Unit,
     onCallClick: () -> Unit,
@@ -240,30 +248,38 @@ private fun DoctorCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                DoctorAvatar(photoUrl = doctor.photoUrl, name = doctor.name, size = 76.dp)
+                DoctorAvatar(photoUrl = doctor.photoUrl, name = doctor.name, size = 68.dp)
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Surface(shape = RoundedCornerShape(50), color = MintContainer) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Text(
-                            text = doctor.specialty,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = doctor.name,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = EmeraldDark,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
+                        Surface(shape = RoundedCornerShape(50), color = MintContainer) {
+                            Text(
+                                text = doctor.specialty,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldDark,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
                     }
-                    Text(
-                        text = doctor.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                     Text(
                         text = doctor.degree,
                         style = MaterialTheme.typography.bodySmall,
@@ -271,6 +287,14 @@ private fun DoctorCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (doctor.bmdcNumber.isNotBlank()) {
+                        Text(
+                            text = "BMDC: ${doctor.bmdcNumber}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EmeraldPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
 
@@ -281,21 +305,24 @@ private fun DoctorCard(
                 ) {
                     Icon(Icons.Rounded.Apartment, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
                     Text(
-                        text = doctor.hospital,
+                        text = buildString {
+                            append(doctor.hospital)
+                            if (doctor.upazila.isNotBlank()) append(" • ${doctor.upazila}")
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (doctor.chamber.isNotBlank()) {
+                if (doctor.chamber.isNotBlank() || doctor.address.isNotBlank()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(Icons.Rounded.MeetingRoom, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "চেম্বার: ${doctor.chamber}",
+                            text = listOf(doctor.chamber, doctor.address).filter { it.isNotBlank() }.joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -307,7 +334,7 @@ private fun DoctorCard(
                 ) {
                     Icon(Icons.Rounded.Schedule, contentDescription = null, tint = EmeraldPrimary, modifier = Modifier.size(16.dp))
                     Text(
-                        text = doctor.scheduleTime,
+                        text = listOf(doctor.sittingDays, doctor.scheduleTime).filter { it.isNotBlank() }.joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -361,7 +388,7 @@ private fun DoctorCard(
                     ) {
                         Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("সিরিয়াল দিন", style = MaterialTheme.typography.labelLarge)
+                        Text("সিরিয়াল নিন", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

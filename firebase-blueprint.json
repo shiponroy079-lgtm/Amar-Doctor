@@ -1,0 +1,256 @@
+{
+  "entities": {
+    "admins": {
+      "title": "Admin Allowlist",
+      "description": "Server-managed administrator UID allowlist documents.",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the admin." },
+        "email": { "type": "string", "description": "Verified email address of the admin." }
+      },
+      "required": ["uid"]
+    },
+    "public_settings": {
+      "title": "Public App Settings",
+      "description": "Branding, home page texts, section toggles, payment toggles/numbers, and default commission managed by Admin.",
+      "properties": {
+        "appName": { "type": "string" },
+        "appLogoUrl": { "type": "string" },
+        "locationBadge": { "type": "string" },
+        "homeSubtitle": { "type": "string" },
+        "searchPlaceholder": { "type": "string" },
+        "bannerBadgeText": { "type": "string" },
+        "diseasesSectionTitle": { "type": "string" },
+        "specialtiesSectionTitle": { "type": "string" },
+        "hospitalsSectionTitle": { "type": "string" },
+        "footerText": { "type": "string" },
+        "showDiseasesSection": { "type": "boolean" },
+        "showHospitalsSection": { "type": "boolean" },
+        "showCallButton": { "type": "boolean" },
+        "allowPatientCancel": { "type": "boolean" },
+        "commissionPerSerial": { "type": "integer" },
+        "chamberPaymentEnabled": { "type": "boolean" },
+        "bkashEnabled": { "type": "boolean" },
+        "bkashNumber": { "type": "string" },
+        "nagadEnabled": { "type": "boolean" },
+        "nagadNumber": { "type": "string" },
+        "rocketEnabled": { "type": "boolean" },
+        "rocketNumber": { "type": "string" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "appName",
+        "commissionPerSerial",
+        "chamberPaymentEnabled",
+        "bkashEnabled",
+        "nagadEnabled",
+        "rocketEnabled",
+        "showDiseasesSection",
+        "showHospitalsSection",
+        "showCallButton",
+        "allowPatientCancel",
+        "updatedAt"
+      ]
+    },
+    "private_settings": {
+      "title": "Private Admin Settings",
+      "description": "Admin-only configuration including Admin Panel password hash.",
+      "properties": {
+        "adminPasswordHash": { "type": "string" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["adminPasswordHash", "updatedAt"]
+    },
+    "doctors": {
+      "title": "Doctor",
+      "description": "Doctor directory profile entered exclusively through Admin Panel.",
+      "properties": {
+        "name": { "type": "string" },
+        "degree": { "type": "string" },
+        "specialty": { "type": "string" },
+        "bmdcNumber": { "type": "string" },
+        "hospital": { "type": "string" },
+        "chamber": { "type": "string" },
+        "address": { "type": "string" },
+        "upazila": { "type": "string" },
+        "sittingDays": { "type": "string" },
+        "scheduleTime": { "type": "string" },
+        "fee": { "type": "integer" },
+        "commission": { "type": "integer" },
+        "phone": { "type": "string" },
+        "photoUrl": { "type": "string", "description": "Compressed JPEG data URL or HTTPS image URL." },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "name",
+        "degree",
+        "specialty",
+        "hospital",
+        "scheduleTime",
+        "fee",
+        "commission",
+        "phone",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "hospitals": {
+      "title": "Hospital",
+      "description": "Hospitals and diagnostic clinics.",
+      "properties": {
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["name", "address", "phone", "active", "createdAt", "updatedAt"]
+    },
+    "banners": {
+      "title": "Banner",
+      "description": "Promotional home banner items.",
+      "properties": {
+        "imageUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "link": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["title", "active", "createdAt", "updatedAt"]
+    },
+    "specialties": {
+      "title": "Specialty",
+      "description": "Medical specialties shown on User Panel.",
+      "properties": {
+        "name": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "colorKey": { "type": "string" },
+        "sortOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["name", "iconKey", "colorKey", "sortOrder", "active", "createdAt", "updatedAt"]
+    },
+    "diseases": {
+      "title": "Disease",
+      "description": "Common disease guide entries.",
+      "properties": {
+        "name": { "type": "string" },
+        "specialty": { "type": "string" },
+        "symptoms": { "type": "string" },
+        "advice": { "type": "string" },
+        "warning": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["name", "specialty", "symptoms", "advice", "warning", "active", "createdAt", "updatedAt"]
+    },
+    "patients": {
+      "title": "Patient Profile",
+      "description": "Registered patient record keyed by Firebase Auth UID.",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "mobile": { "type": "string" },
+        "nid": { "type": "string" },
+        "age": { "type": "integer" },
+        "gender": { "type": "string" },
+        "district": { "type": "string" },
+        "upazila": { "type": "string" },
+        "address": { "type": "string" },
+        "purpose": { "type": "string" },
+        "blocked": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "mobile",
+        "nid",
+        "age",
+        "gender",
+        "district",
+        "upazila",
+        "address",
+        "purpose",
+        "blocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "bookings": {
+      "title": "Serial Booking",
+      "description": "Doctor serial booking request created by a registered patient.",
+      "properties": {
+        "userId": { "type": "string" },
+        "serialNumber": { "type": "string" },
+        "patientId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "patientMobile": { "type": "string" },
+        "doctorId": { "type": "string" },
+        "doctorName": { "type": "string" },
+        "doctorSpecialty": { "type": "string" },
+        "hospitalName": { "type": "string" },
+        "date": { "type": "string" },
+        "problemDescription": { "type": "string" },
+        "fee": { "type": "integer" },
+        "commission": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "userId",
+        "serialNumber",
+        "patientId",
+        "patientName",
+        "patientMobile",
+        "doctorId",
+        "doctorName",
+        "doctorSpecialty",
+        "hospitalName",
+        "date",
+        "problemDescription",
+        "fee",
+        "commission",
+        "paymentMethod",
+        "transactionId",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "counters": {
+      "title": "Counter",
+      "description": "Sequential serial number counter.",
+      "properties": {
+        "lastNumber": { "type": "integer" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["lastNumber", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": "admins", "description": "Admin allowlist" },
+    "/public_settings/{docId}": { "schema": "public_settings", "description": "Public settings doc (app)" },
+    "/private_settings/{docId}": { "schema": "private_settings", "description": "Private admin settings doc (admin)" },
+    "/doctors/{doctorId}": { "schema": "doctors", "description": "Doctor profiles" },
+    "/hospitals/{hospitalId}": { "schema": "hospitals", "description": "Hospitals and clinics" },
+    "/banners/{bannerId}": { "schema": "banners", "description": "Home banners" },
+    "/specialties/{specialtyId}": { "schema": "specialties", "description": "Medical specialties" },
+    "/diseases/{diseaseId}": { "schema": "diseases", "description": "Disease guides" },
+    "/patients/{uid}": { "schema": "patients", "description": "Patient records keyed by Auth UID" },
+    "/bookings/{bookingId}": { "schema": "bookings", "description": "Serial booking records" },
+    "/counters/{counterId}": { "schema": "counters", "description": "Sequential serial counters" }
+  }
+}

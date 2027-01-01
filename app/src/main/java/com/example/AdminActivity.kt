@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,22 +30,32 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.GoogleSignInGateScreen
+import com.example.data.signInWithGoogleInteractive
+import com.example.data.signOutUser
 import com.example.ui.admin.AdminBannersTab
 import com.example.ui.admin.AdminBookingsTab
 import com.example.ui.admin.AdminDashboardTab
 import com.example.ui.admin.AdminDiseasesTab
+import com.example.ui.admin.AdminDoctorAccountsTab
 import com.example.ui.admin.AdminDoctorsTab
 import com.example.ui.admin.AdminHospitalsTab
 import com.example.ui.admin.AdminLoginScreen
@@ -57,6 +68,10 @@ import com.example.ui.components.AppLogoBadge
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.NoakhaliHealthTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 class AdminActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,8 +86,79 @@ class AdminActivity : ComponentActivity() {
         val app = application as NoakhaliHealthApp
         setContent {
             NoakhaliHealthTheme {
-                val vm: AdminViewModel = viewModel(factory = AdminViewModel.Factory(app.repository))
-                AdminRoot(viewModel = vm, onExitToUserApp = { finish() })
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                var currentUid by remember { mutableStateOf(Firebase.auth.currentUser?.uid) }
+                var checkingAdmin by remember { mutableStateOf(false) }
+                var isAdminAccount by remember { mutableStateOf(false) }
+                var signInLoading by remember { mutableStateOf(false) }
+                var signInError by remember { mutableStateOf<String?>(null) }
+
+                DisposableEffect(Unit) {
+                    val listener = FirebaseAuth.AuthStateListener { auth ->
+                        currentUid = auth.currentUser?.uid
+                    }
+                    Firebase.auth.addAuthStateListener(listener)
+                    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+                }
+
+                LaunchedEffect(currentUid) {
+                    if (currentUid != null) {
+                        checkingAdmin = true
+                        isAdminAccount = app.repository.isCurrentUserAdmin()
+                        if (!isAdminAccount) {
+                            val email = Firebase.auth.currentUser?.email.orEmpty()
+                            signInError = "এই অ্যাকাউন্টটি ($email) অ্যাডমিন হিসেবে অনুমোদিত নয়। অনুগ্রহ করে অ্যাডমিন Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন।"
+                        } else {
+                            signInError = null
+                        }
+                        checkingAdmin = false
+                    } else {
+                        isAdminAccount = false
+                    }
+                }
+
+                val uid = currentUid
+                when {
+                    checkingAdmin -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = EmeraldPrimary)
+                        }
+                    }
+                    uid == null || !isAdminAccount -> {
+                        GoogleSignInGateScreen(
+                            title = "অ্যাডমিন প্যানেল",
+                            subtitle = getString(R.string.app_name),
+                            isAdminMode = true,
+                            isLoading = signInLoading,
+                            errorMessage = signInError,
+                            onSignInClick = {
+                                if (!signInLoading) {
+                                    signInLoading = true
+                                    signInError = null
+                                    scope.launch {
+                                        if (uid != null && !isAdminAccount) {
+                                            signOutUser(context)
+                                        }
+                                        signInWithGoogleInteractive(context)
+                                            .onFailure { signInError = it.message }
+                                        signInLoading = false
+                                    }
+                                }
+                            },
+                            onBackClick = { finish() },
+                        )
+                    }
+                    else -> {
+                        key(uid) {
+                            val vm: AdminViewModel = viewModel(
+                                key = "admin_$uid",
+                                factory = AdminViewModel.Factory(app.repository),
+                            )
+                            AdminRoot(viewModel = vm, onExitToUserApp = { finish() })
+                        }
+                    }
+                }
             }
         }
     }
@@ -161,10 +247,10 @@ private fun AdminRoot(
                         }
 
                         IconButton(
-                            onClick = { viewModel.logout() },
+                            onClick = { viewModel.lockPanel() },
                             modifier = Modifier.testTag("admin_logout_button"),
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "লগআউট", tint = Color.White)
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "লক করুন", tint = Color.White)
                         }
                     }
                 }
@@ -218,10 +304,15 @@ private fun AdminRoot(
                     bookings = bookings,
                     onUpdateStatus = { id, status -> viewModel.updateBookingStatus(id, status) },
                 )
+                AdminTab.ACCOUNTS -> AdminDoctorAccountsTab(
+                    doctors = doctors,
+                    bookings = bookings,
+                )
                 AdminTab.DOCTORS -> AdminDoctorsTab(
                     doctors = doctors,
                     hospitals = hospitals,
                     specialties = specialties,
+                    defaultCommission = settings.commissionPerSerial,
                     onSaveDoctor = { viewModel.saveDoctor(it) },
                     onToggleDoctor = { viewModel.toggleDoctor(it) },
                     onDeleteDoctor = { viewModel.deleteDoctor(it) },

@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Vaccines
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.example.R
 import com.example.ui.theme.AccentAmber
 import com.example.ui.theme.AccentAmberBg
 import com.example.ui.theme.AccentBlue
@@ -39,6 +38,8 @@ import com.example.ui.theme.AccentTeal
 import com.example.ui.theme.AccentTealBg
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintContainer
+import com.google.firebase.Timestamp
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -47,12 +48,12 @@ data class IconOption(val key: String, val label: String, val icon: ImageVector)
 data class ColorOption(val key: String, val label: String, val fg: Color, val bg: Color)
 
 object BookingStatus {
-    const val PENDING = "অপেক্ষমান"
-    const val CONFIRMED = "কনফার্মড"
+    const val PENDING = "আবেদন এসেছে"
+    const val CONFIRMED = "কনফার্ম"
     const val COMPLETED = "সম্পন্ন"
     const val CANCELLED = "বাতিল"
 
-    val all = listOf(PENDING, CONFIRMED, COMPLETED, CANCELLED)
+    val all = listOf(PENDING, CONFIRMED, CANCELLED, COMPLETED)
 }
 
 object PaymentMethod {
@@ -63,7 +64,7 @@ object PaymentMethod {
 
     val all = listOf(CHAMBER, BKASH, NAGAD, ROCKET)
 
-    fun enabledFrom(settings: SettingsEntity): List<String> = buildList {
+    fun enabledFrom(settings: PublicSettingsRecord): List<String> = buildList {
         if (settings.chamberPaymentEnabled) add(CHAMBER)
         if (settings.bkashEnabled) add(BKASH)
         if (settings.nagadEnabled) add(NAGAD)
@@ -125,14 +126,41 @@ object HealthcareCatalog {
 
     val genders: List<String> = listOf("পুরুষ", "মহিলা", "অন্যান্য")
 
-    fun resolveImageModel(photoUrl: String, fallbackRes: Int): Any {
-        return when (photoUrl.trim()) {
-            SeedData.LOCAL_BANNER_DEFAULT -> R.drawable.img_health_banner
-            SeedData.LOCAL_DOCTOR_MALE -> R.drawable.img_doctor_male
-            SeedData.LOCAL_DOCTOR_FEMALE -> R.drawable.img_doctor_female
-            "" -> fallbackRes
-            else -> photoUrl.trim()
-        }
+    val defaultSpecialtyNames: List<String> = listOf(
+        "মেডিসিন",
+        "গাইনি ও প্রসূতি",
+        "শিশু রোগ",
+        "হৃদরোগ",
+        "অর্থোপেডিক",
+        "সার্জারি",
+        "চর্ম ও যৌন",
+        "চক্ষু",
+        "নাক-কান-গলা",
+        "ডেন্টাল",
+    )
+
+    fun doctorInitial(name: String): String {
+        val cleaned = name.trim()
+            .removePrefix("ডা.")
+            .removePrefix("ডাঃ")
+            .removePrefix("প্রফেসর")
+            .removePrefix("অধ্যাপক")
+            .removePrefix("Dr.")
+            .trim()
+        return if (cleaned.isNotEmpty()) cleaned.take(1) else "ডা"
+    }
+
+    fun avatarPalette(name: String): Pair<Color, Color> {
+        val index = (name.hashCode().let { if (it < 0) -it else it }) % colorOptions.size
+        val opt = colorOptions[index]
+        return opt.fg to opt.bg
+    }
+}
+
+object SecurityUtils {
+    fun sha256(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }
 
@@ -170,6 +198,27 @@ object FormatUtils {
             toBengaliDigits(out.format(date))
         } catch (_: Exception) {
             toBengaliDigits(isoDate)
+        }
+    }
+
+    fun formatTimestampBn(timestamp: Timestamp?): String {
+        if (timestamp == null) return "এখনই"
+        return try {
+            val out = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.forLanguageTag("bn-BD"))
+            toBengaliDigits(out.format(timestamp.toDate()))
+        } catch (_: Exception) {
+            val out = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            toBengaliDigits(out.format(timestamp.toDate()))
+        }
+    }
+
+    fun formatTimestampDateOnlyBn(timestamp: Timestamp?): String {
+        if (timestamp == null) return "আজ"
+        return try {
+            val out = SimpleDateFormat("dd MMM yyyy", Locale.forLanguageTag("bn-BD"))
+            toBengaliDigits(out.format(timestamp.toDate()))
+        } catch (_: Exception) {
+            "আজ"
         }
     }
 
