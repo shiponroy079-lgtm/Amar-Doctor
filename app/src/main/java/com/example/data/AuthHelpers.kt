@@ -51,7 +51,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.MintContainer
@@ -72,10 +71,16 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+private fun resolveWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (resId == 0) return null
+    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+}
+
 suspend fun attemptAutoSignIn(context: Context): Boolean {
     if (Firebase.auth.currentUser != null) return true
     val activity = context.findActivity() ?: return false
-    val serverClientId = runCatching { context.getString(R.string.default_web_client_id) }.getOrNull()
+    val serverClientId = resolveWebClientId(context)
     if (serverClientId.isNullOrBlank()) return false
 
     val credentialManager = CredentialManager.create(context)
@@ -117,7 +122,7 @@ suspend fun attemptAutoSignIn(context: Context): Boolean {
 suspend fun signInWithGoogleInteractive(context: Context): Result<String> {
     val activity = context.findActivity()
         ?: return Result.failure(IllegalStateException("অ্যাক্টিভিটি পাওয়া যায়নি"))
-    val serverClientId = runCatching { context.getString(R.string.default_web_client_id) }.getOrNull()
+    val serverClientId = resolveWebClientId(context)
     if (serverClientId.isNullOrBlank()) {
         return Result.failure(IllegalStateException("Google Sign-In কনফিগারেশন পাওয়া যায়নি"))
     }
