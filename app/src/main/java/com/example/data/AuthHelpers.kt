@@ -78,22 +78,35 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
 }
 
 fun isFirebaseInitialized(context: Context): Boolean {
+    val appContext = context.applicationContext
+    if (appContext is com.example.NoakhaliHealthApp) {
+        return appContext.ensureFirebaseInitialized(appContext)
+    }
     return try {
-        FirebaseApp.getApps(context.applicationContext).isNotEmpty()
+        FirebaseApp.getApps(appContext).isNotEmpty() || FirebaseApp.initializeApp(appContext) != null
     } catch (_: Throwable) {
         false
     }
 }
 
-fun safeFirebaseAuth(context: Context): FirebaseAuth? {
-    if (!isFirebaseInitialized(context)) return null
+fun getFirebaseAuthResult(context: Context): Result<FirebaseAuth> {
+    val appContext = context.applicationContext
+    val ready = isFirebaseInitialized(appContext)
+    if (!ready) {
+        val reason = (appContext as? com.example.NoakhaliHealthApp)?.firebaseInitError
+            ?: com.example.NoakhaliHealthApp.inspectFirebaseResources(appContext)
+        return Result.failure(IllegalStateException(reason))
+    }
     return try {
-        Firebase.auth
+        Result.success(Firebase.auth)
     } catch (t: Throwable) {
-        Log.w("AuthHelper", "FirebaseAuth unavailable: ${t.message}")
-        null
+        val msg = "FirebaseAuth চালু হয়নি (${t::class.java.simpleName}: ${t.localizedMessage ?: t.message})"
+        Log.e("AuthHelper", msg, t)
+        Result.failure(IllegalStateException(msg))
     }
 }
+
+fun safeFirebaseAuth(context: Context): FirebaseAuth? = getFirebaseAuthResult(context).getOrNull()
 
 private fun resolveWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
@@ -159,10 +172,10 @@ suspend fun attemptAutoSignIn(context: Context): Boolean {
 }
 
 suspend fun signInWithGoogleInteractive(context: Context): Result<String> {
-    val auth = safeFirebaseAuth(context)
-        ?: return Result.failure(
-            IllegalStateException("অনলাইন ডেটাবেস কনফিগারেশন পাওয়া যায়নি (google-services.json অনুপস্থিত)")
-        )
+    val authResult = getFirebaseAuthResult(context)
+    val auth = authResult.getOrElse { err ->
+        return Result.failure(err)
+    }
     val activity = context.findActivity()
         ?: return Result.failure(IllegalStateException("অ্যাক্টিভিটি পাওয়া যায়নি"))
     val serverClientId = resolveWebClientId(context)

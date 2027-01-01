@@ -79,32 +79,87 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-            echo "Created app/google-services.json from GitHub secret GOOGLE_SERVICES_JSON"
+          echo "Searching for any google-services.json in repo:"
+          find . -maxdepth 4 -name "google-services.json" -ls || true
+
+          check_gs() {
+            python3 - "$1" <<'PYEOF'
+          import json, sys, os
+          p = sys.argv[1]
+          if not os.path.isfile(p) or os.path.getsize(p) < 20:
+              print("MISSING_OR_EMPTY")
+              sys.exit(1)
+          try:
+              with open(p, "r", encoding="utf-8-sig") as f:
+                  data = json.load(f)
+          except Exception as e:
+              print(f"INVALID_JSON: {e}")
+              sys.exit(2)
+          clients = data.get("client", [])
+          pkgs = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in clients]
+          if "com.aistudio.noakhalishasthya.qwkzmp" not in pkgs:
+              print(f"PACKAGE_MISMATCH: found={pkgs}")
+              sys.exit(3)
+          proj = data.get("project_info", {}).get("project_id", "")
+          matched = [c for c in clients if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.aistudio.noakhalishasthya.qwkzmp"][0]
+          has_web = any(o.get("client_type") == 3 for o in matched.get("oauth_client", []))
+          sha1s = [o.get("android_info", {}).get("certificate_hash", "").lower() for o in matched.get("oauth_client", []) if o.get("client_type") == 1]
+          print(f"OK project={proj} pkgs={pkgs} has_web_client={has_web} sha1_count={len(sha1s)} sha1s={sha1s}")
+          PYEOF
+          }
+
+          if ! check_gs app/google-services.json; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              echo "Replacing app/google-services.json from GitHub secret GOOGLE_SERVICES_JSON"
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              check_gs app/google-services.json
+            else
+              echo "::error::app/google-services.json is missing, empty, corrupted, or has wrong package_name, and GOOGLE_SERVICES_JSON secret is not set!"
+              exit 1
+            fi
           fi
-          if [ -f app/google-services.json ]; then
-            if grep -q "com.aistudio.noakhalishasthya.qwkzmp" app/google-services.json; then
-              echo "Verified package_name: com.aistudio.noakhalishasthya.qwkzmp"
-            else
-              echo "::warning::app/google-services.json found, but package com.aistudio.noakhalishasthya.qwkzmp was not found inside it!"
-            fi
-            if grep -qi "$KEYSTORE_SHA1_PLAIN" app/google-services.json; then
-              echo "Verified SHA-1 match: $KEYSTORE_SHA1 matches app/google-services.json"
-            else
-              echo "::warning::SHA-1 mismatch! Add $KEYSTORE_SHA1 to Firebase Console -> Project Settings -> Android app (com.aistudio.noakhalishasthya.qwkzmp), then re-download google-services.json."
-            fi
-            if grep -q '"client_type": 3' app/google-services.json; then
-              echo "Verified Web OAuth client (client_type: 3) is present for Google Sign-In"
-            else
-              echo "::warning::No Web OAuth client (client_type: 3) found in app/google-services.json! Enable Google Sign-In in Firebase Authentication."
-            fi
+
+          if grep -qi "$KEYSTORE_SHA1_PLAIN" app/google-services.json; then
+            echo "Verified SHA-1 match: $KEYSTORE_SHA1 matches app/google-services.json"
           else
-            echo "::warning::app/google-services.json is missing! Upload app/google-services.json to the repo's app/ folder or add a GitHub Actions secret named GOOGLE_SERVICES_JSON."
+            echo "::warning::SHA-1 mismatch! Add $KEYSTORE_SHA1 to Firebase Console -> Project Settings -> Android app (com.aistudio.noakhalishasthya.qwkzmp), then re-download google-services.json."
           fi
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+        run: |
+          rm -rf app/build/generated/res/processDebugGoogleServices
+          ./gradlew :app:processDebugGoogleServices :app:assembleDebug --stacktrace --no-daemon --no-build-cache
+
+      - name: Verify Firebase resources inside final APK
+        run: |
+          python3 - <<'PYEOF'
+          import glob, os, sys, zipfile
+          vals = "app/build/generated/res/processDebugGoogleServices/values/values.xml"
+          if not os.path.isfile(vals):
+              print("::error::processDebugGoogleServices did NOT generate values.xml!")
+              sys.exit(1)
+          xml = open(vals, "r", encoding="utf-8").read()
+          for k in ["google_app_id", "google_api_key", "project_id", "default_web_client_id"]:
+              ok = f'name="{k}"' in xml
+              print(f"values.xml {k}: {ok}")
+              if not ok:
+                  print(f"::error::Generated values.xml is missing {k}!")
+                  sys.exit(1)
+          apks = glob.glob("app/build/outputs/apk/debug/*.apk")
+          if not apks:
+              print("::error::No debug APK found!")
+              sys.exit(1)
+          apk = apks[0]
+          with zipfile.ZipFile(apk) as z:
+              arsc = z.read("resources.arsc")
+          for k in [b"google_app_id", b"google_api_key", b"project_id", b"default_web_client_id", b"firestore_database_id", b"1:1088664146527:android:56e2ed5cc888818022c1ea"]:
+              ok = k in arsc
+              print(f"APK resources.arsc {k.decode()}: {ok}")
+              if not ok:
+                  print(f"::error::Final APK is missing {k.decode()}!")
+                  sys.exit(1)
+          print("SUCCESS: All Firebase resources verified inside final APK:", apk)
+          PYEOF
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4

@@ -49,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.GoogleSignInGateScreen
-import com.example.data.safeFirebaseAuth
+import com.example.data.getFirebaseAuthResult
 import com.example.data.signInWithGoogleInteractive
 import com.example.data.signOutUser
 import com.example.ui.admin.AdminBannersTab
@@ -87,7 +87,8 @@ class AdminActivity : ComponentActivity() {
             NoakhaliHealthTheme {
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
-                val firebaseAuth = remember(context) { safeFirebaseAuth(context) }
+                val authInitResult = remember(context) { getFirebaseAuthResult(context) }
+                val firebaseAuth = authInitResult.getOrNull()
                 var currentUid by remember {
                     mutableStateOf(runCatching { firebaseAuth?.currentUser?.uid }.getOrNull())
                 }
@@ -95,13 +96,7 @@ class AdminActivity : ComponentActivity() {
                 var isAdminAccount by remember { mutableStateOf(false) }
                 var signInLoading by remember { mutableStateOf(false) }
                 var signInError by remember {
-                    mutableStateOf<String?>(
-                        if (firebaseAuth == null) {
-                            "অনলাইন Firebase কনফিগারেশন পাওয়া যায়নি। APK বিল্ডে app/google-services.json যুক্ত করুন।"
-                        } else {
-                            null
-                        }
-                    )
+                    mutableStateOf(authInitResult.exceptionOrNull()?.message)
                 }
 
                 DisposableEffect(firebaseAuth) {
