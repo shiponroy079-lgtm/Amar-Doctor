@@ -27,20 +27,45 @@ jobs:
             "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" > /dev/null 2>&1 || true
           fi
 
-      - name: Prepare debug keystore
+      - name: Prepare persistent debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
-            fi
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > debug.keystore
+            echo "Keystore source: GitHub secret DEBUG_KEYSTORE_BASE64"
+          elif [ -f debug.keystore ]; then
+            echo "Keystore source: existing debug.keystore file"
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d ' \t\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Keystore source: repository debug.keystore.base64 file"
+          else
+            echo "::error::No persistent debug keystore found! Keep debug.keystore.base64 in the repository root or set the GitHub secret DEBUG_KEYSTORE_BASE64. Refusing to generate a random new keystore because that breaks Google Sign-In SHA-1."
+            exit 1
           fi
-          if [ ! -f debug.keystore ] || ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null 2>&1; then
-            rm -f debug.keystore
-            keytool -genkeypair -v -keystore debug.keystore \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+
+          if ! keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey > /dev/null 2>&1; then
+            echo "::error::debug.keystore is invalid or could not be opened with password 'android' and alias 'androiddebugkey'."
+            exit 1
           fi
+
+          SHA1=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep 'SHA1:' | awk '{print $2}')
+          SHA256=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep 'SHA256:' | awk '{print $2}')
+          SHA1_PLAIN=$(echo "$SHA1" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          echo "KEYSTORE_SHA1=$SHA1" >> "$GITHUB_ENV"
+          echo "KEYSTORE_SHA1_PLAIN=$SHA1_PLAIN" >> "$GITHUB_ENV"
+          echo "KEYSTORE_SHA256=$SHA256" >> "$GITHUB_ENV"
+
+          echo "=========================================="
+          echo "Debug Keystore SHA-1   : $SHA1"
+          echo "Debug Keystore SHA-256 : $SHA256"
+          echo "=========================================="
+
+          {
+            echo "### Signing Keystore Fingerprints"
+            echo "- **SHA-1:** \`$SHA1\`"
+            echo "- **SHA-256:** \`$SHA256\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -58,9 +83,19 @@ jobs:
           fi
           if [ -f app/google-services.json ]; then
             if grep -q "com.aistudio.noakhalishasthya.qwkzmp" app/google-services.json; then
-              echo "Verified app/google-services.json for com.aistudio.noakhalishasthya.qwkzmp"
+              echo "Verified package_name: com.aistudio.noakhalishasthya.qwkzmp"
             else
               echo "::warning::app/google-services.json found, but package com.aistudio.noakhalishasthya.qwkzmp was not found inside it!"
+            fi
+            if grep -qi "$KEYSTORE_SHA1_PLAIN" app/google-services.json; then
+              echo "Verified SHA-1 match: $KEYSTORE_SHA1 matches app/google-services.json"
+            else
+              echo "::warning::SHA-1 mismatch! Add $KEYSTORE_SHA1 to Firebase Console -> Project Settings -> Android app (com.aistudio.noakhalishasthya.qwkzmp), then re-download google-services.json."
+            fi
+            if grep -q '"client_type": 3' app/google-services.json; then
+              echo "Verified Web OAuth client (client_type: 3) is present for Google Sign-In"
+            else
+              echo "::warning::No Web OAuth client (client_type: 3) found in app/google-services.json! Enable Google Sign-In in Firebase Authentication."
             fi
           else
             echo "::warning::app/google-services.json is missing! Upload app/google-services.json to the repo's app/ folder or add a GitHub Actions secret named GOOGLE_SERVICES_JSON."

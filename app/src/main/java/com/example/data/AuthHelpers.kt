@@ -60,6 +60,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -100,6 +101,17 @@ private fun resolveWebClientId(context: Context): String? {
     return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
+private fun formatCredentialError(e: GetCredentialException): String {
+    val msg = e.errorMessage?.toString()?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: e.localizedMessage?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: e.message?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: e::class.java.simpleName
+    return "কোড: ${e.type} — $msg"
+}
+
 suspend fun attemptAutoSignIn(context: Context): Boolean {
     val auth = safeFirebaseAuth(context) ?: return false
     if (runCatching { auth.currentUser }.getOrNull() != null) return true
@@ -135,12 +147,13 @@ suspend fun attemptAutoSignIn(context: Context): Boolean {
         } ?: false
     } catch (_: NoCredentialException) {
         false
-    } catch (_: GetCredentialCancellationException) {
+    } catch (e: GetCredentialCancellationException) {
+        Log.w("AuthHelper", "Auto sign-in cancelled/rejected: ${formatCredentialError(e)}")
         false
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
-        Log.w("AuthHelper", "Auto sign-in skipped: ${t.message}")
+        Log.w("AuthHelper", "Auto sign-in skipped: ${t::class.java.simpleName} - ${t.message}")
         false
     }
 }
@@ -154,7 +167,9 @@ suspend fun signInWithGoogleInteractive(context: Context): Result<String> {
         ?: return Result.failure(IllegalStateException("অ্যাক্টিভিটি পাওয়া যায়নি"))
     val serverClientId = resolveWebClientId(context)
     if (serverClientId.isNullOrBlank()) {
-        return Result.failure(IllegalStateException("Google Sign-In কনফিগারেশন পাওয়া যায়নি"))
+        return Result.failure(
+            IllegalStateException("Google Sign-In কনফিগারেশন পাওয়া যায়নি (default_web_client_id অনুপস্থিত)")
+        )
     }
 
     return try {
@@ -177,18 +192,28 @@ suspend fun signInWithGoogleInteractive(context: Context): Result<String> {
                 ?: return Result.failure(IllegalStateException("ব্যবহারকারীর আইডি পাওয়া যায়নি"))
             Result.success(uid)
         } else {
-            Result.failure(IllegalStateException("সঠিক Google ক্রেডেনশিয়াল পাওয়া যায়নি"))
+            Result.failure(
+                IllegalStateException("সঠিক Google ক্রেডেনশিয়াল পাওয়া যায়নি (type: ${credential.type})")
+            )
         }
-    } catch (_: GetCredentialCancellationException) {
-        Result.failure(IllegalStateException("সাইন ইন বাতিল করা হয়েছে"))
+    } catch (e: GetCredentialCancellationException) {
+        val detail = formatCredentialError(e)
+        Log.e("AuthHelper", "Sign-in cancelled/rejected: $detail", e)
+        Result.failure(IllegalStateException("Google সাইন ইন সম্পন্ন হয়নি ($detail)"))
     } catch (e: GetCredentialException) {
-        Log.e("AuthHelper", "Credential error", e)
-        Result.failure(IllegalStateException("Google সাইন ইনে সমস্যা হয়েছে: ${e.localizedMessage}"))
+        val detail = formatCredentialError(e)
+        Log.e("AuthHelper", "Credential error: $detail", e)
+        Result.failure(IllegalStateException("Google সাইন ইন ব্যর্থ ($detail)"))
+    } catch (e: FirebaseAuthException) {
+        val msg = e.localizedMessage ?: e.message ?: "অজানা Firebase ত্রুটি"
+        Log.e("AuthHelper", "FirebaseAuth error: code=${e.errorCode}, msg=$msg", e)
+        Result.failure(IllegalStateException("Firebase লগইন ব্যর্থ (কোড: ${e.errorCode} — $msg)"))
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
-        Log.e("AuthHelper", "Firebase auth error", t)
-        Result.failure(IllegalStateException("লগইন করা যায়নি: ${t.localizedMessage ?: "ইন্টারনেট সংযোগ পরীক্ষা করুন"}"))
+        val msg = t.localizedMessage ?: t.message ?: "ইন্টারনেট সংযোগ পরীক্ষা করুন"
+        Log.e("AuthHelper", "Auth error: ${t::class.java.simpleName} - $msg", t)
+        Result.failure(IllegalStateException("লগইন ব্যর্থ (${t::class.java.simpleName}: $msg)"))
     }
 }
 
